@@ -1,0 +1,36 @@
+{
+    "label" : "lock",
+    "action" : "loginctl lock-session",
+    "text" : "Заблокувати",
+    "keybind" : "l"
+}
+{
+    "label" : "logout",
+    "action" : "hyprctl dispatch 'hl.dsp.exit()'",
+    "text" : "Вийти",
+    "keybind" : "e"
+}
+{
+    "label" : "suspend",
+    "action" : "systemctl suspend",
+    "text" : "Сон",
+    "keybind" : "s"
+}
+{
+    "label" : "hibernate",
+    "action" : "@HOME@/.config/hypr/scripts/power-profile.sh menu",
+    "text" : "Режим живлення",
+    "keybind" : "p"
+}
+{
+    "label" : "reboot",
+    "action" : "systemctl reboot",
+    "text" : "Перезавантажити",
+    "keybind" : "r"
+}
+{
+    "label" : "shutdown",
+    "action" : "systemctl poweroff",
+    "text" : "Вимкнути",
+    "keybind" : "u"
+}

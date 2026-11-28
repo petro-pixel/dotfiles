@@ -1,0 +1,40 @@
+// fastfetch у стилі Material You. Кольори — з палітри терміналу (foot), яку генерує тема зі шпалер.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "type": "builtin",
+    "source": "ubuntu_small",
+    "color": { "1": "magenta", "2": "blue" },
+    "padding": { "top": 2, "left": 2, "right": 3 }
+  },
+  "display": {
+    "separator": "  ",
+    "color": { "keys": "magenta", "title": "blue", "output": "default" },
+    "key": { "width": 16 },
+    "size": { "binaryPrefix": "jedec", "maxPrefix": "GB", "ndigits": 1 },
+    "bar": { "char": { "elapsed": "━", "total": "━" }, "border": { "left": "", "right": "" }, "width": 12 },
+    "percent": { "type": ["num", "bar"], "color": { "green": "green", "yellow": "yellow", "red": "red" } }
+  },
+  "modules": [
+    "break",
+    { "type": "title", "format": "{user-name-colored}{at-symbol-colored}{host-name-colored}" },
+    { "type": "custom", "format": "\u001b[90m──── \u001b[1;34m Система \u001b[0;90m────────────────────────────────" },
+    { "type": "os",       "key": "  󰣭 ОС",       "format": "{pretty-name}" },
+    { "type": "kernel",   "key": "  󰌽 Ядро",      "format": "{release}" },
+    { "type": "wm",       "key": "  󰖯 Оболонка",  "format": "{pretty-name} {version}" },
+    { "type": "terminal", "key": "  󰆍 Термінал",  "format": "{pretty-name}" },
+    { "type": "shell",    "key": "  󰞷 Shell",     "format": "{pretty-name} {version}" },
+    { "type": "packages", "key": "  󰏖 Пакети",    "format": "{all} (apt {dpkg}, flatpak {flatpak-all}, snap {snap})" },
+    { "type": "uptime",   "key": "  󰅐 Працює",    "format": "{?days}{days} дн {?}{hours} год {minutes} хв" },
+    { "type": "custom", "format": "\u001b[90m──── \u001b[1;34m Залізо \u001b[0;90m─────────────────────────────────" },
+    { "type": "host",     "key": "  󰌢 Ноутбук",   "format": "{name}" },
+    { "type": "cpu",      "key": "  󰻠 Процесор",  "format": "{name} ({cores-logical}) @ {freq-max}" },
+    { "type": "gpu",      "key": "  󰢮 Графіка",   "format": "{name}", "hideType": "none" },
+    { "type": "display",  "key": "  󰍹 Екран",     "format": "{width}x{height} @ {refresh-rate} Гц" },
+    { "type": "memory",   "key": "  󰘚 Пам'ять" },
+    { "type": "disk",     "key": "  󰋊 Диск",      "folders": "/" },
+    { "type": "battery",  "key": "  󰁹 Батарея",   "format": "{capacity-bar} {capacity}" },
+    "break",
+    { "type": "colors", "paddingLeft": 2, "symbol": "circle" }
+  ]
+}

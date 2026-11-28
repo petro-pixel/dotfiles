@@ -1,0 +1,66 @@
+/* Material You (Material 3, темна тема) */
+@define-color surface        #141218;
+@define-color container      #211F26;
+@define-color container_high #2B2930;
+@define-color on_surface     #E6E0E9;
+@define-color on_variant     #CAC4D0;
+@define-color primary        #D0BCFF;
+@define-color on_primary     #381E72;
+@define-color primary_cont   #4F378B;
+@define-color sec_container  #4A4458;
+@define-color on_sec_cont    #E8DEF8;
+@define-color tertiary       #EFB8C8;
+@define-color error          #F2B8B5;
+
+* {
+  font-family: "Roboto", "Noto Sans", "Noto Color Emoji", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 0;
+  border: none;
+}
+window#waybar { background: transparent; color: @on_surface; }
+
+.modules-left, .modules-center, .modules-right {
+  background: @container;
+  border-radius: 20px;
+  padding: 4px 6px;
+  margin: 6px 8px 0 8px;
+}
+
+#workspaces button {
+  color: @on_variant;
+  background: transparent;
+  border-radius: 16px;
+  padding: 2px 12px;
+  margin: 0 2px;
+  transition: all 200ms ease;
+}
+#workspaces button:hover { background: @container_high; box-shadow: none; }
+#workspaces button.focused {
+  background: @primary;
+  color: @on_primary;
+  padding: 2px 20px;
+}
+#workspaces button.urgent { background: @error; color: #601410; }
+
+#mode { background: @tertiary; color: #492532; border-radius: 16px; padding: 2px 12px; }
+
+#clock { color: @on_surface; padding: 2px 14px; font-weight: 700; }
+
+#language, #pulseaudio, #backlight, #network, #battery, #tray {
+  background: @sec_container;
+  color: @on_sec_cont;
+  border-radius: 16px;
+  padding: 2px 12px;
+  margin: 0 2px;
+}
+#language { background: @primary; color: @on_primary; font-weight: 700; }
+#pulseaudio.muted { background: @container_high; color: @on_variant; }
+#battery.charging { background: #2E4D2E; color: #B8F0B8; }
+#battery.warning:not(.charging) { background: #5C4A1A; color: #FFE08A; }
+#battery.critical:not(.charging) { background: #8C1D18; color: #F9DEDC; }
+#network.disconnected { background: @container_high; color: @error; }
+#tray { background: transparent; }
+tooltip { background: @container_high; border-radius: 12px; border: 1px solid #49454F; }
+tooltip label { color: @on_surface; }

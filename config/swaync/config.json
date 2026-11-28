@@ -1,0 +1,146 @@
+{
+  "$schema": "/etc/xdg/swaync/configSchema.json",
+  "positionX": "right",
+  "positionY": "top",
+  "layer": "overlay",
+  "control-center-layer": "top",
+  "layer-shell": true,
+  "cssPriority": "user",
+  "control-center-margin-top": 10,
+  "control-center-margin-bottom": 10,
+  "control-center-margin-right": 10,
+  "control-center-margin-left": 10,
+  "control-center-width": 420,
+  "notification-window-width": 380,
+  "notification-icon-size": 56,
+  "notification-body-image-height": 100,
+  "notification-body-image-width": 200,
+  "timeout": 6,
+  "timeout-low": 4,
+  "timeout-critical": 0,
+  "fit-to-screen": false,
+  "relative-timestamps": true,
+  "keyboard-shortcuts": true,
+  "notification-grouping": true,
+  "image-visibility": "when-available",
+  "transition-time": 200,
+  "hide-on-clear": true,
+  "hide-on-action": true,
+  "text-empty": "Немає сповіщень",
+  "script-fail-notify": true,
+  "widgets": [
+    "title",
+    "buttons-grid",
+    "volume",
+    "backlight",
+    "mpris",
+    "dnd",
+    "notifications"
+  ],
+  "widget-config": {
+    "title": {
+      "text": "Сповіщення",
+      "clear-all-button": true,
+      "button-text": "Очистити"
+    },
+    "dnd": {
+      "text": "Не турбувати"
+    },
+    "notifications": {
+      "vexpand": true
+    },
+    "volume": {
+      "label": "󰕾"
+    },
+    "backlight": {
+      "label": "󰃟",
+      "device": "amdgpu_bl1"
+    },
+    "mpris": {
+      "blacklist": [],
+      "autohide": true,
+      "show-album-art": "when-available",
+      "loop-carousel": false
+    },
+    "buttons-grid": {
+      "buttons-per-row": 6,
+      "actions": [
+        {
+          "label": "󰤨",
+          "type": "toggle",
+          "active": true,
+          "command": "@HOME@/.config/hypr/scripts/radio.sh wifi toggle",
+          "update-command": "@HOME@/.config/hypr/scripts/radio.sh wifi status"
+        },
+        {
+          "label": "󰂯",
+          "type": "toggle",
+          "active": false,
+          "command": "@HOME@/.config/hypr/scripts/radio.sh bt toggle",
+          "update-command": "@HOME@/.config/hypr/scripts/radio.sh bt status"
+        },
+        {
+          "label": "󰊗",
+          "type": "toggle",
+          "active": false,
+          "command": "@HOME@/.config/hypr/scripts/gamemode.sh toggle",
+          "update-command": "@HOME@/.config/hypr/scripts/gamemode.sh active"
+        },
+        {
+          "label": "󰖔",
+          "type": "toggle",
+          "active": false,
+          "command": "@HOME@/.config/hypr/scripts/nightlight.sh toggle",
+          "update-command": "@HOME@/.config/hypr/scripts/nightlight.sh active"
+        },
+        {
+          "label": "󰾅",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh @HOME@/.config/hypr/scripts/power-profile.sh menu"
+        },
+        {
+          "label": "󰊴",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh @HOME@/.config/hypr/scripts/gamepad.sh menu"
+        },
+        {
+          "label": "󰒓",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh @HOME@/.config/hypr/scripts/settings.sh"
+        },
+        {
+          "label": "󰑋",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh @HOME@/.config/hypr/scripts/record.sh toggle"
+        },
+        {
+          "label": "󰹑",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/screenshot.sh"
+        },
+        {
+          "label": "󰸉",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh @HOME@/.config/hypr/scripts/wallpaper.sh"
+        },
+        {
+          "label": "󰌾",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh loginctl lock-session"
+        },
+        {
+          "label": "󰐥",
+          "type": "normal",
+          "command": "@HOME@/.config/hypr/scripts/cc-run.sh @HOME@/.config/hypr/scripts/power-menu.sh"
+        }
+      ]
+    }
+  },
+  "control-center-height": -1,
+  "notification-visibility": {
+    "osd": {
+      "app-name": "osd",
+      "state": "transient"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+@import "colors.css";
+
+* {
+  background-image: none;
+  box-shadow: none;
+  text-shadow: none;
+  font-family: "Roboto", sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+window {
+  background-color: alpha(@surface, 0.55);
+}
+
+button {
+  color: @on_surface;
+  background-color: alpha(@surface_container_high, 0.9);
+  border: 1px solid alpha(@outline_variant, 0.6);
+  border-radius: 24px;
+  margin: 6px;
+  min-width: 200px;          /* однакова ширина карток незалежно від довжини підпису */
+  outline-style: none;
+  background-repeat: no-repeat;
+  background-position: center 40%;
+  background-size: 30%;
+  transition: all 150ms ease-out;
+}
+
+/* фокус клавіатури — лише рамка, щоб не було двох однаково підсвічених карток */
+button:focus {
+  border: 2px solid @primary;
+}
+
+button:hover {
+  color: @on_primary_container;
+  background-color: @primary_container;
+  border-color: alpha(@primary, 0.5);
+  border-radius: 28px;
+}
+
+button:active {
+  background-color: @primary;
+  color: @on_primary;
+}
+
+#shutdown:hover {
+  color: @on_error_container;
+  background-color: @error_container;
+  border-color: alpha(@error, 0.5);
+}
+
+#shutdown:active {
+  background-color: @error;
+  color: @on_error;
+}
+
+#lock      { background-image: -gtk-icontheme("system-lock-screen-symbolic"); }
+#logout    { background-image: -gtk-icontheme("system-log-out-symbolic"); }
+#suspend   { background-image: -gtk-icontheme("weather-clear-night-symbolic"); }
+#hibernate { background-image: -gtk-icontheme("power-profile-balanced-symbolic"); }
+#reboot    { background-image: -gtk-icontheme("system-reboot-symbolic"); }
+#shutdown  { background-image: -gtk-icontheme("system-shutdown-symbolic"); }

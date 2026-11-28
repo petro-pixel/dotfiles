@@ -1,0 +1,277 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 38,
+  "margin-top": 8,
+  "margin-left": 10,
+  "margin-right": 10,
+  "margin-bottom": 0,
+  "spacing": 8,
+  "reload_style_on_change": true,
+  "modules-left": [
+    "custom/launcher",
+    "hyprland/workspaces",
+    "hyprland/submap",
+    "hyprland/window"
+  ],
+  "modules-center": [
+    "clock",
+    "mpris"
+  ],
+  "modules-right": [
+    "custom/recording",
+    "hyprland/language",
+    "group/status",
+    "tray",
+    "custom/notifications",
+    "group/session"
+  ],
+  "custom/launcher": {
+    "format": "󰕰",
+    "tooltip-format": "Програми",
+    "on-click": "@HOME@/.config/hypr/scripts/launcher.py"
+  },
+  "hyprland/workspaces": {
+    "format": "{id}",
+    "persistent-workspaces": {
+      "*": 5
+    },
+    "all-outputs": false,
+    "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
+    "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
+  },
+  "hyprland/submap": {
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>󰹃</span> {}",
+    "tooltip": false
+  },
+  "hyprland/window": {
+    "max-length": 40,
+    "separate-outputs": true,
+    "format": "{title}",
+    "rewrite": {
+      "^$": "Робочий стіл"
+    }
+  },
+  "clock": {
+    "format": "{:%H:%M}",
+    "format-alt": "{:%A, %d %B %Y  %H:%M}",
+    "locale": "uk_UA.UTF-8",
+    "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
+    "calendar": {
+      "mode": "month",
+      "weeks-pos": "left",
+      "on-scroll": 1,
+      "format": {
+        "months": "<span weight='bold'><b>{}</b></span>",
+        "weekdays": "<b>{}</b>",
+        "today": "<span weight='bold' underline='single'><b>{}</b></span>",
+        "weeks": "<i>{}</i>"
+      }
+    },
+    "actions": {
+      "on-click-right": "mode",
+      "on-scroll-up": "shift_up",
+      "on-scroll-down": "shift_down"
+    }
+  },
+  "mpris": {
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{player_icon}</span> {title}",
+    "format-paused": "<span font='JetBrainsMono Nerd Font Propo 15'>{status_icon}</span> {title}",
+    "max-length": 36,
+    "title-len": 30,
+    "player-icons": {
+      "default": "󰝚",
+      "spotify": "󰓇",
+      "firefox": "󰈹",
+      "chromium": "󰊯",
+      "mpv": "󰕧"
+    },
+    "status-icons": {
+      "paused": "󰏤",
+      "playing": "󰐊"
+    },
+    "tooltip-format": "{player}: {artist} - {title}\n{album}",
+    "on-click": "playerctl play-pause",
+    "on-click-right": "playerctl next",
+    "on-scroll-up": "playerctl previous",
+    "on-scroll-down": "playerctl next"
+  },
+  "hyprland/language": {
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>󰌌</span> <span text_transform='uppercase'>{short}</span>",
+    "tooltip-format": "Розкладка: {long}"
+  },
+  "group/status": {
+    "orientation": "inherit",
+    "modules": [
+      "custom/gamepad",
+      "custom/gamemode",
+      "custom/nightlight",
+      "custom/power-profile",
+      "bluetooth",
+      "network",
+      "pulseaudio",
+      "backlight",
+      "battery"
+    ]
+  },
+  "custom/power-profile": {
+    "exec": "@HOME@/.config/hypr/scripts/power-profile.sh status",
+    "return-type": "json",
+    "interval": 30,
+    "signal": 8,
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{text}</span>",
+    "on-click": "@HOME@/.config/hypr/scripts/power-profile.sh cycle",
+    "on-click-right": "@HOME@/.config/hypr/scripts/power-profile.sh menu"
+  },
+  "custom/gamemode": {
+    "exec": "@HOME@/.config/hypr/scripts/gamemode.sh status",
+    "return-type": "json",
+    "interval": 10,
+    "signal": 9,
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{text}</span>",
+    "on-click": "@HOME@/.config/hypr/scripts/gamemode.sh toggle"
+  },
+  "custom/nightlight": {
+    "exec": "@HOME@/.config/hypr/scripts/nightlight.sh status",
+    "return-type": "json",
+    "interval": 60,
+    "signal": 10,
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{text}</span>",
+    "on-click": "@HOME@/.config/hypr/scripts/nightlight.sh toggle"
+  },
+  "custom/recording": {
+    "exec": "@HOME@/.config/hypr/scripts/record.sh status",
+    "return-type": "json",
+    "interval": 1,
+    "signal": 11,
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{text}</span>",
+    "on-click": "@HOME@/.config/hypr/scripts/record.sh stop"
+  },
+  "custom/gamepad": {
+    "signal": 12,
+    "exec": "@HOME@/.config/hypr/scripts/gamepad.sh status",
+    "return-type": "json",
+    "interval": 15,
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{text}</span>",
+    "on-click": "@HOME@/.config/hypr/scripts/gamepad.sh menu"
+  },
+  "bluetooth": {
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>󰂯</span>",
+    "format-on": "<span font='JetBrainsMono Nerd Font Propo 15'>󰂯</span>",
+    "format-off": "<span font='JetBrainsMono Nerd Font Propo 15'>󰂲</span>",
+    "format-disabled": "<span font='JetBrainsMono Nerd Font Propo 15'>󰂲</span>",
+    "format-connected": "<span font='JetBrainsMono Nerd Font Propo 15'>󰂱</span> {num_connections}",
+    "tooltip-format": "Bluetooth: {status}",
+    "tooltip-format-connected": "Bluetooth: {num_connections} підключено\n{device_enumerate}",
+    "tooltip-format-enumerate-connected": "{device_alias}",
+    "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
+    "on-click": "blueman-manager || @HOME@/.config/hypr/scripts/settings.sh bluetooth",
+    "on-click-right": "bluetoothctl show | grep -q 'Powered: yes' && bluetoothctl power off || bluetoothctl power on"
+  },
+  "network": {
+    "format-wifi": "<span font='JetBrainsMono Nerd Font Propo 15'>{icon}</span>",
+    "format-icons": [
+      "󰤟",
+      "󰤢",
+      "󰤥",
+      "󰤨"
+    ],
+    "format-ethernet": "<span font='JetBrainsMono Nerd Font Propo 15'>󰈀</span>",
+    "format-disconnected": "<span font='JetBrainsMono Nerd Font Propo 15'>󰤭</span>",
+    "format-disabled": "<span font='JetBrainsMono Nerd Font Propo 15'>󰤭</span>",
+    "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}  ↓{bandwidthDownBytes} ↑{bandwidthUpBytes}",
+    "tooltip-format-ethernet": "Дротова мережа\n{ipaddr}",
+    "tooltip-format-disconnected": "Немає мережі",
+    "interval": 5,
+    "on-click": "@HOME@/.config/hypr/scripts/settings.sh wifi"
+  },
+  "pulseaudio": {
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{icon}</span> {volume}%",
+    "format-muted": "<span font='JetBrainsMono Nerd Font Propo 15'>󰖁</span> вимк.",
+    "format-icons": {
+      "default": [
+        "󰕿",
+        "󰖀",
+        "󰕾"
+      ]
+    },
+    "scroll-step": 5,
+    "tooltip-format": "{desc}\nГучність: {volume}%",
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "backlight": {
+    "device": "amdgpu_bl1",
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{icon}</span> {percent}%",
+    "format-icons": [
+      "󰃞",
+      "󰃟",
+      "󰃠"
+    ],
+    "tooltip-format": "Яскравість: {percent}%",
+    "on-scroll-up": "@HOME@/.config/hypr/scripts/brightness.sh up",
+    "on-scroll-down": "@HOME@/.config/hypr/scripts/brightness.sh down"
+  },
+  "battery": {
+    "states": {
+      "warning": 25,
+      "critical": 10
+    },
+    "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{icon}</span> {capacity}%",
+    "format-charging": "<span font='JetBrainsMono Nerd Font Propo 15'>󰂄</span> {capacity}%",
+    "format-plugged": "<span font='JetBrainsMono Nerd Font Propo 15'>󰚥</span> {capacity}%",
+    "format-icons": [
+      "󰁺",
+      "󰁻",
+      "󰁼",
+      "󰁽",
+      "󰁾",
+      "󰁿",
+      "󰂀",
+      "󰂁",
+      "󰂂",
+      "󰁹"
+    ],
+    "tooltip-format": "{timeTo}\nЗаряд: {capacity}%  Знос: {health}%"
+  },
+  "tray": {
+    "spacing": 10,
+    "icon-size": 18,
+    "show-passive-items": true,
+    "reverse-direction": true
+  },
+  "custom/notifications": {
+    "exec": "swaync-client -swb",
+    "return-type": "json",
+    "exec-if": "which swaync-client",
+    "format": "{icon}",
+    "format-icons": {
+      "notification": "󰂚",
+      "none": "󰂜",
+      "dnd-notification": "󰂛",
+      "dnd-none": "󰂛"
+    },
+    "tooltip-format": "Сповіщення",
+    "tooltip": true,
+    "escape": true,
+    "on-click": "swaync-client -t -sw",
+    "on-click-right": "swaync-client -d -sw"
+  },
+  "group/session": {
+    "orientation": "inherit",
+    "modules": [
+      "custom/settings",
+      "custom/power"
+    ]
+  },
+  "custom/settings": {
+    "format": "󰒓",
+    "tooltip-format": "Налаштування",
+    "on-click": "@HOME@/.config/hypr/scripts/settings.sh"
+  },
+  "custom/power": {
+    "format": "󰐥",
+    "tooltip-format": "Живлення",
+    "on-click": "@HOME@/.config/hypr/scripts/power-menu.sh"
+  }
+}

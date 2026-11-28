@@ -1,0 +1,11 @@
+# Файли, які генерує тема зі шпалер (matyou.py) — створюються після встановлення
+config/hypr/colors.json
+config/hypr/conf/colors.lua
+config/hypr/hyprlock-colors.conf
+config/hypr/hyprpaper.conf
+config/*/colors.css
+config/*/colors.ini
+config/mako/
+config/qt6ct/
+__pycache__/
+*.pyc
