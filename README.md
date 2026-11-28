@@ -3,6 +3,21 @@
 Конфіги робочого столу на **Hyprland 0.56** (конфіг на Lua) для **Ubuntu 26.10**. Уся тема
 **Material You** генерується зі шпалер, а інтерфейс українською.
 
+![Робочий стіл](screenshots/01-desktop.webp)
+
+<table>
+<tr>
+<td><img src="screenshots/02-launcher.webp" alt="Лаунчер з калькулятором"></td>
+<td><img src="screenshots/03-control-center.webp" alt="Швидкі налаштування"></td>
+</tr>
+<tr>
+<td align="center">Лаунчер: калькулятор і вебпошук</td>
+<td align="center">Сповіщення і швидкі налаштування</td>
+</tr>
+</table>
+
+*На скріншотах тема згенерована зі шпалер «Vor» (Ubuntu). Ліворуч fastfetch, праворуч Neovim з rust-analyzer.*
+
 ## Що всередині
 
 | Компонент | Що робить |
