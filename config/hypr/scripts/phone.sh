@@ -30,7 +30,7 @@ mirror() {
     note -i dialog-information "Підключи телефон кабелем" "Один раз: на телефоні увімкни «Параметри розробника → Налагодження по USB», під'єднай кабель і дозволь доступ. Далі працюватиме й по Wi‑Fi."
     return
   fi
-  scrcpy -s "$serial" --window-title "Телефон" --stay-awake --no-audio-playback >/dev/null 2>&1 &
+  scrcpy -s "$serial" --window-title "Телефон" --stay-awake --no-audio-playback --max-size 1000 >/dev/null 2>&1 &
   sp=$!
   sleep 4
   if ! kill -0 $sp 2>/dev/null; then

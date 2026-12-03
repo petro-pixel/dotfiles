@@ -14,7 +14,8 @@ hl.config({ plugin = { hyprtasking = {
     border_size = 2,
     exit_on_hovered = false,
     close_overview_on_reload = false,
-    gestures = { enabled = true, move_fingers = 3, open_fingers = 4, open_distance = 250, open_positive = true },
+    gestures = { enabled = true, move_fingers = 5, open_fingers = 4,   -- 3 пальці лишаються за Hyprland (general.lua)
+                  open_distance = 250, open_positive = true },
     grid = { rows = 2, cols = 3, layers = 1, loop = false, gaps_use_aspect_ratio = true },
     jump = { enabled = true, label_color = c(M3.on_primary_container), label_background = c(M3.primary_container, "dd"),
              label_size = 28 },
