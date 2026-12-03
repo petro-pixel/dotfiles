@@ -20,7 +20,7 @@ window#waybar {
 .modules-left, .modules-center, .modules-right {
   background: transparent;
 }
-#custom-launcher, #workspaces, #submap, #window, #clock, #mpris,
+#custom-launcher, #workspaces, #submap, #window, #clock, #custom-weather, #mpris,
 #language, #status, #tray, #custom-notifications, #session {
   background: alpha(@surface_container, 0.78);
   border: 1px solid alpha(@outline_variant, 0.6);
@@ -85,6 +85,8 @@ window#waybar.empty #window { background: transparent; border-color: transparent
 /* центр */
 #clock { font-weight: 700; font-size: 15px; padding: 0 18px; }
 #clock:hover { background: alpha(@surface_container_highest, 0.9); }
+#custom-weather { font-weight: 500; padding: 0 14px; }
+#custom-weather:hover { background: alpha(@surface_container_highest, 0.9); }
 #mpris {
   margin-left: 8px;
   background: alpha(@secondary_container, 0.85);

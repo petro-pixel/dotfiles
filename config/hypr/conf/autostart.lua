@@ -6,7 +6,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("command -v blueman-applet >/dev/null && blueman-applet")
     hl.exec_cmd("wl-paste --watch cliphist store")
     hl.exec_cmd("command -v swayosd-server >/dev/null && swayosd-server")  -- OSD гучності/яскравості (scripts/osd.sh)
-    hl.exec_cmd("hyprpaper")                                -- шпалери (шлях задає matyou.py)
+    hl.exec_cmd("$HOME/.config/hypr/scripts/layout-osd.sh")              -- плашка мови при перемиканні (Caps Lock)
+    hl.exec_cmd("$HOME/.config/hypr/scripts/gtk-theme.sh")               -- тема для GTK3/4 лише в цьому сеансі
+    hl.exec_cmd("hyprpaper")
+    hl.exec_cmd("$HOME/.config/hypr/scripts/wallpaper-auto.sh")         -- автозміна шпалер (wallpaper-auto.conf)                                -- шпалери (шлях задає matyou.py)
     hl.exec_cmd("hypridle")                                 -- простій / блокування
     hl.exec_cmd("$HOME/.config/hypr/scripts/gamepad-daemon.py")          -- геймпад: сповіщення + екран не гасне в грі
     hl.exec_cmd("$HOME/.config/hypr/scripts/gamemode-auto.py")           -- ігровий режим сам вмикається в іграх

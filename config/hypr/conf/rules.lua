@@ -27,6 +27,10 @@ hl.window_rule({ name = "pip", match = { title = "^([Pp]icture[-\\s]?[Ii]n[-\\s]
     size = { "(monitor_w*0.25)", "(monitor_h*0.25)" },
     move = { "(monitor_w*0.73)", "(monitor_h*0.72)" } })
 
+-- Екран телефона (scrcpy): плаваюче вікно справа, власний розмір вікна телефона
+hl.window_rule({ name = "scrcpy", match = { class = "^(scrcpy)$" }, float = true, keep_aspect_ratio = true,
+    move = { "(monitor_w*0.72)", "(monitor_h*0.08)" } })
+
 -- ===== Ігри =====
 local games = {
     { class = "^(steam_app_.*)$" },            -- ігри Steam / Proton

@@ -14,7 +14,7 @@ EXCLUDE=(
   '*/colors.css' '*/colors.ini' 'hypr/colors.json' 'hypr/conf/colors.lua'   # тема зі шпалер (matyou.py)
   'hypr/hyprlock-colors.conf' 'hypr/hyprpaper.conf' 'fastfetch/config.jsonc'
   'hypr/conf/user.lua' 'hypr/settings.json' 'hypr/gamemode-auto.off'       # особисті налаштування з програми
-  'hypr/IDEAS.md' 'fish/fish_variables' 'fish/conf.d/fish_frozen_*'
+  'hypr/conf/keyremap.lua' 'hypr/IDEAS.md' 'fish/fish_variables' 'fish/conf.d/fish_frozen_*'
   'waybar/*.orig' '*.bak' '*.orig' '*/__pycache__/*' '*.pyc' 'nvim/.git/*'
 )
 skip() { local p; for p in "${EXCLUDE[@]}"; do [[ $1 == $p ]] && return 0; done; return 1; }

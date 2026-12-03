@@ -3,7 +3,7 @@
 # Зміни застосовуються одразу (hyprctl eval) і зберігаються:
 #   ~/.config/hypr/settings.json  — що змінено в програмі
 #   ~/.config/hypr/conf/user.lua  — згенерований Lua (підключений останнім у hyprland.lua)
-import gi, json, os, re, shutil, subprocess, threading, platform, socket
+import gi, inspect, json, os, re, shutil, subprocess, threading, platform, socket
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
@@ -489,6 +489,19 @@ class AppearancePage(Page):
         g.set_header_suffix(button("Відкрити теку", lambda: spawn(["xdg-open", WALLS]), "flat"))
         self.add(g)
 
+        wa = read_kv(WALL_AUTO, {"MODE": "off", "INTERVAL": "60"})
+        g = group("Автозміна шпалер", "Нові шпалери з теки разом із темою (не під час гри)")
+        g.add(combo("Режим", None, [("Вимкнено", "off"), ("Через проміжок часу", "interval"),
+                                    ("За часом доби — світлі вдень, темні ввечері", "daytime")],
+                    lambda: wa["MODE"], lambda v: self.set_wa(wa, "MODE", v)))
+        g.add(combo("Як часто", None, [("Кожні 15 хв", "15"), ("Кожні 30 хв", "30"), ("Щогодини", "60"),
+                                       ("Кожні 2 год", "120"), ("Кожні 4 год", "240")],
+                    lambda: wa["INTERVAL"], lambda v: self.set_wa(wa, "INTERVAL", v)))
+        g.add(action("Змінити зараз", None, lambda: (self.toast("Генерую тему…"),
+              bg(lambda: subprocess.run([f"{SC}/wallpaper-auto.sh", "now"]),
+                 lambda r: (self.win.load_theme(), self.refresh()))), "media-playlist-shuffle-symbolic"))
+        self.add(g)
+
         g = group("Вікна")
         g.add(opt_spin("Відступ між вікнами", None, "general:gaps_in", 0, 40))
         g.add(opt_spin("Відступ від країв екрана", None, "general:gaps_out", 0, 60))
@@ -511,11 +524,36 @@ class AppearancePage(Page):
         g.add(action("Скинути вигляд до типового", None, lambda: (ST.reset("general:", "decoration:", "animations:"), self.refresh(), self.toast("Вигляд скинуто")), "edit-undo-symbolic"))
         self.add(g)
 
+    def set_wa(self, wa, k, v):
+        wa[k] = v
+        write_kv(WALL_AUTO, wa, "# Автозміна шпалер (scripts/wallpaper-auto.sh; змінюється в «Налаштування → Вигляд»)\n"
+                                "# MODE: off | interval (кожні INTERVAL хв) | daytime (світлі вдень 7–19, темні ввечері)\n")
+        self.toast("Збережено")
+
     def set_wall(self, path):
         self.toast("Генерую тему…")
         bg(lambda: subprocess.run([f"{SC}/matyou.py", path], capture_output=True),
            lambda r: (self.win.load_theme(), self.refresh(),
                       self.toast("Тема оновлена" if r.returncode == 0 else "Помилка генерації теми")))
+
+
+WALL_AUTO = f"{HY}/wallpaper-auto.conf"
+
+
+def read_kv(path, d):
+    d = dict(d)
+    try:
+        for line in open(path):
+            m = re.match(r"^([A-Z_]+)=(\S*)", line)
+            if m: d[m[1]] = m[2]
+    except OSError:
+        pass
+    return d
+
+
+def write_kv(path, d, header=""):
+    with open(path, "w") as f:
+        f.write(header + "".join(f"{k}={v}\n" for k, v in d.items()))
 
 
 # ── Екран ──
@@ -742,6 +780,24 @@ def write_idle(d, suspend_on_ac):
 
 
 GAME_AUTO_OFF = os.path.expanduser("~/.config/hypr/gamemode-auto.off")
+POWER_AUTO = os.path.expanduser("~/.config/hypr/power-auto.conf")
+ADP = "/sys/class/power_supply/ADP0/online"
+
+
+def read_power_auto():
+    d = {"AUTO": "1", "BAT_PROFILE": "power-saver", "AC_PROFILE": "performance", "BAT_LITE": "1"}
+    if os.path.exists(POWER_AUTO):
+        for line in open(POWER_AUTO):
+            m = re.match(r"^([A-Z_]+)=(\S*)", line)
+            if m and m[1] in d: d[m[1]] = m[2]
+    return d
+
+
+def write_power_auto(d):
+    with open(POWER_AUTO, "w") as f:
+        f.write("# Профілі живлення від зарядки (читають scripts/battery-monitor.sh і conf/power.lua;\n"
+                "# змінюється в «Налаштування → Живлення»)\n")
+        for k, v in d.items(): f.write(f"{k}={v}\n")
 
 
 class PowerPage(Page):
@@ -786,10 +842,30 @@ class PowerPage(Page):
         g.add(switch("Засинати й на зарядці", "Інакше сон лише від батареї", lambda: self.ac, self.set_ac))
         self.add(g)
 
+        pa = read_power_auto()
+        self.pa = pa
+        profs = [("Енергозбереження", "power-saver"), ("Збалансований", "balanced"), ("Продуктивність", "performance")]
+        g = group("Автоматично від зарядки", "Режим живлення сам змінюється, коли підключаєш або відключаєш зарядку")
+        g.add(switch("Перемикати автоматично", None, lambda: pa["AUTO"] == "1", lambda v: self.set_pa("AUTO", "1" if v else "0")))
+        g.add(combo("Від батареї", None, profs, lambda: pa["BAT_PROFILE"], lambda v: self.set_pa("BAT_PROFILE", v)))
+        g.add(combo("На зарядці", None, profs, lambda: pa["AC_PROFILE"], lambda v: self.set_pa("AC_PROFILE", v)))
+        g.add(switch("Без розмиття й тіней від батареї", "Економить заряд", lambda: pa["BAT_LITE"] == "1",
+                     lambda v: self.set_pa("BAT_LITE", "1" if v else "0")))
+        self.add(g)
+
         g = group("Ігровий режим", "Без анімацій і розмиття, «Продуктивність» і «Не турбувати» (Win+G)")
         g.add(switch("Вмикати автоматично в іграх", "Steam, Minecraft, Sober — після виходу все повертається",
                      lambda: not os.path.exists(GAME_AUTO_OFF), self.set_game_auto))
         self.add(g)
+
+    def set_pa(self, k, v):
+        self.pa[k] = v; write_power_auto(self.pa)
+        if self.pa["AUTO"] == "1" and not os.path.exists(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hypr-gamemode")):
+            ac = (open(ADP).read().strip() if os.path.exists(ADP) else "1") == "1"
+            run(["powerprofilesctl", "set", self.pa["AC_PROFILE" if ac else "BAT_PROFILE"]])
+            run(["pkill", "-RTMIN+8", "-x", "waybar"])
+        run(["hyprctl", "reload"])
+        self.toast("Збережено")
 
     def set_game_auto(self, v):
         if v:
@@ -810,7 +886,7 @@ STATUS_MODULES = [("custom/phone", "Телефон (KDE Connect)"), ("custom/gam
                   ("custom/power-profile", "Режим живлення"), ("network", "Wi‑Fi / мережа"),
                   ("bluetooth", "Bluetooth"), ("pulseaudio", "Гучність"), ("backlight", "Яскравість"),
                   ("battery", "Батарея")]
-OTHER_MODULES = [("modules-center", "mpris", "Плеєр (що грає)"), ("modules-left", "hyprland/window", "Назва вікна"),
+OTHER_MODULES = [("modules-center", "custom/weather", "Погода"), ("modules-center", "mpris", "Плеєр (що грає)"), ("modules-left", "hyprland/window", "Назва вікна"),
                  ("modules-right", "hyprland/language", "Розкладка"), ("modules-right", "tray", "Трей"),
                  ("modules-right", "custom/notifications", "Кнопка сповіщень")]
 DEFAULT_POS = {"mpris": ("modules-center", 1), "hyprland/window": ("modules-left", 3),
@@ -1018,31 +1094,346 @@ class StartupPage(Page):
 KEYNAMES = {"SUPER": "Win", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt", "Return": "Enter", "slash": "/",
             "Escape": "Esc", "space": "Пробіл", "Tab": "Tab", "left": "←", "right": "→", "up": "↑", "down": "↓",
             "Print": "PrtSc", "comma": ",", "period": ".", "minus": "−", "equal": "=", "grave": "`"}
+KEYREMAP_FILE = f"{HY}/conf/keyremap.lua"
+MODS = {"SUPER": 64, "CTRL": 4, "ALT": 8, "SHIFT": 1}
+MOD_KEYS = {"Super_L", "Super_R", "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
+            "Meta_L", "Meta_R", "ISO_Level3_Shift", "Hyper_L", "Hyper_R", "Caps_Lock", "ISO_Next_Group"}
+
+
+def read_remap():
+    try:
+        return dict(re.findall(r'\["(.+?)"\]\s*=\s*"(.*?)"', open(KEYREMAP_FILE).read()))
+    except OSError:
+        return {}
+
+
+def write_remap(d):
+    lines = ["-- Згенеровано програмою «Налаштування → Гарячі клавіші». Скинути: видали цей файл.",
+             "KEYREMAP = {"]
+    lines += [f'    ["{k}"] = "{v}",' for k, v in sorted(d.items())]
+    lines.append("}")
+    open(KEYREMAP_FILE, "w").write("\n".join(lines) + "\n")
+
+
+def show_keys(key):
+    return " + ".join(KEYNAMES.get(k, k) for k in key.split(" + "))
+
+
+def combo_mask(key):
+    parts = key.split(" + ")
+    return sum(MODS.get(p.upper(), 0) for p in parts[:-1]), parts[-1].lower()
+
+
 class KeysPage(Page):
     title, icon = "Гарячі клавіші", "preferences-desktop-keyboard-shortcuts-symbolic"
 
     def build(self):
         cats = {}
+        self.remap = read_remap()
         try:
             for m in re.finditer(r'\["(.+?)"\]\s*=\s*"(.+?)"', open(f"{HY}/conf/binds-desc.lua").read()):
                 key, desc = m.group(1), m.group(2).split("|")
-                show = desc[2] if len(desc) > 2 else " + ".join(KEYNAMES.get(k, k) for k in key.split(" + "))
-                cats.setdefault(desc[0], []).append((desc[1] if len(desc) > 1 else desc[0], show))
+                cats.setdefault(desc[0], []).append((key, desc))
         except Exception:
             pass
+        g = group(None, "Клікни на дію, щоб змінити клавіші. Змінені позначені крапкою.")
+        self.add(g)
         for cat, items in cats.items():
             g = group(cat)
-            for desc, keys in items:
-                r = Adw.ActionRow(title=GLib.markup_escape_text(desc))
+            for key, desc in items:
+                text = desc[1] if len(desc) > 1 else desc[0]
+                editable = len(desc) <= 2 and "mouse" not in key
+                cur = self.remap.get(key, key)
+                shown = desc[2] if len(desc) > 2 else show_keys(cur)
+                r = Adw.ActionRow(title=GLib.markup_escape_text(text), activatable=editable)
                 box = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
-                for k in keys.split(" + "):
+                if key in self.remap:
+                    dot = Gtk.Label(label="●"); dot.add_css_class("accent"); box.append(dot)
+                for k in shown.split(" + "):
                     l = Gtk.Label(label=k); l.add_css_class("keycap"); box.append(l)
-                r.add_suffix(box); g.add(r)
+                r.add_suffix(box)
+                if editable:
+                    r.connect("activated", lambda _r, k=key, t=text: self.edit(k, t))
+                g.add(r)
             self.add(g)
         g = group()
-        g.add(action("Редагувати клавіші", "conf/keybinds.lua", lambda: spawn(["xdg-open", f"{HY}/conf/keybinds.lua"]),
+        if self.remap:
+            g.add(action("Скинути всі зміни клавіш", None, self.reset_all, "edit-undo-symbolic"))
+        g.add(action("Редагувати клавіші вручну", "conf/keybinds.lua", lambda: spawn(["xdg-open", f"{HY}/conf/keybinds.lua"]),
                      "document-edit-symbolic"))
         self.add(g)
+
+    def reset_all(self):
+        write_remap({}); run(["hyprctl", "reload"]); self.refresh(); self.toast("Клавіші скинуто")
+
+    # ── запис нової комбінації ──
+    def edit(self, key, text):
+        self.cap = None
+        dlg = Adw.AlertDialog(heading="Нова комбінація",
+                              body=f"Натисни нові клавіші для «{text}».\nEsc — скасувати.")
+        dlg.add_response("cancel", "Скасувати")
+        if key in self.remap:
+            dlg.add_response("default", f"Як було ({show_keys(key)})")
+        dlg.add_response("save", "Зберегти")
+        dlg.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_response_enabled("save", False)
+        dlg.set_close_response("cancel")
+        lbl = Gtk.Label(label="…"); lbl.add_css_class("title-2"); lbl.set_margin_top(6)
+        dlg.set_extra_child(lbl)
+        ctl = Gtk.EventControllerKey(); ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        ctl.connect("key-pressed", self.on_key, dlg, lbl, key)
+        dlg.add_controller(ctl)
+        # Hyprland не перехоплює клавіші, поки відкрите вікно (+ запобіжник на 30 с)
+        run(["hyprctl", "dispatch", 'hl.dsp.submap("keycapture")'])
+        spawn("sleep 30; hyprctl submap | grep -q keycapture && hyprctl dispatch 'hl.dsp.submap(\"reset\")'")
+        dlg.connect("response", self.on_response, key)
+        dlg.present(self.win)
+
+    def on_key(self, ctl, keyval, keycode, state, dlg, lbl, key):
+        name = Gdk.keyval_name(keyval) or ""
+        if name in MOD_KEYS:
+            return True
+        mods = []
+        if state & Gdk.ModifierType.SUPER_MASK: mods.append("SUPER")
+        if state & Gdk.ModifierType.CONTROL_MASK: mods.append("CTRL")
+        if state & Gdk.ModifierType.ALT_MASK: mods.append("ALT")
+        if state & Gdk.ModifierType.SHIFT_MASK: mods.append("SHIFT")
+        if name == "Escape" and not mods:
+            dlg.close(); return True
+        # клавіша з першої розкладки без Shift (щоб не було «exclam» чи кирилиці)
+        base = keyval
+        ok, keys, vals = self.win.get_display().map_keycode(keycode)
+        if ok:
+            for k, v in zip(keys, vals):
+                if k.group == 0 and k.level == 0:
+                    base = v; break
+        kn = Gdk.keyval_name(Gdk.keyval_to_lower(base)) or name
+        kn = kn.upper() if len(kn) == 1 else {"Left": "left", "Right": "right", "Up": "up", "Down": "down"}.get(kn, kn)
+        combo = " + ".join(mods + [kn])
+        lbl.set_label(show_keys(combo))
+        clash = self.conflict(combo, key)
+        if clash:
+            dlg.set_body(f"Ця комбінація вже зайнята: {clash}.\nНатисни іншу або Esc.")
+            dlg.set_response_enabled("save", False); self.cap = None
+        else:
+            dlg.set_body("Зберегти цю комбінацію?")
+            dlg.set_response_enabled("save", True); self.cap = combo
+        return True
+
+    def conflict(self, combo, key):
+        mask, k = combo_mask(combo)
+        own = combo_mask(self.remap.get(key, key))
+        if (mask, k) == own:
+            return None
+        try:
+            binds = json.loads(run(["hyprctl", "binds", "-j"]) or "[]")
+        except ValueError:
+            binds = []
+        for bd in binds:
+            if bd.get("submap") not in ("", None): continue
+            if bd.get("modmask") == mask and str(bd.get("key", "")).lower() == k:
+                d = bd.get("description") or ""
+                return d.split("|")[1] if "|" in d else (d or bd.get("arg") or "інша дія")
+        return None
+
+    def on_response(self, dlg, resp, key):
+        run(["hyprctl", "dispatch", 'hl.dsp.submap("reset")'])
+        if resp == "save" and self.cap:
+            if self.cap == key: self.remap.pop(key, None)
+            else: self.remap[key] = self.cap
+        elif resp == "default":
+            self.remap.pop(key, None)
+        else:
+            return
+        write_remap(self.remap)
+        run(["hyprctl", "reload"])
+        self.refresh(); self.toast("Клавіші змінено")
+
+
+# ── Програми типово ──
+DEFAULT_TYPES = [
+    ("Браузер", "web-browser-symbolic", ["x-scheme-handler/http", "x-scheme-handler/https", "text/html"]),
+    ("Пошта", "mail-unread-symbolic", ["x-scheme-handler/mailto"]),
+    ("Файли", "folder-symbolic", ["inode/directory"]),
+    ("Фото", "image-x-generic-symbolic", ["image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"]),
+    ("Відео", "video-x-generic-symbolic", ["video/mp4", "video/x-matroska", "video/webm", "video/quicktime"]),
+    ("Музика", "audio-x-generic-symbolic", ["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav", "audio/mp4"]),
+    ("Текст", "text-x-generic-symbolic", ["text/plain"]),
+    ("PDF", "x-office-document-symbolic", ["application/pdf"]),
+]
+TERMINALS = ["foot", "kitty", "alacritty", "wezterm", "ghostty", "ptyxis", "gnome-terminal", "konsole", "xterm"]
+KEYBINDS = f"{HY}/conf/keybinds.lua"
+
+
+def keybinds_var(name, value=None):
+    s = open(KEYBINDS).read()
+    m = re.search(rf'^local {name}\s*=\s*"(.*?)"', s, re.M)
+    if value is None:
+        return m.group(1) if m else ""
+    if m:
+        s = s[:m.start(1)] + value + s[m.end(1):]
+        open(KEYBINDS, "w").write(s)
+        run(["hyprctl", "reload"])
+
+
+class DefaultAppsPage(Page):
+    title, icon = "Програми типово", "starred-symbolic"
+
+    def build(self):
+        g = group("Чим відкривати", "Програма, яка відкриває посилання й файли цього типу")
+        for title, icon, mimes in DEFAULT_TYPES:
+            apps, seen = [], set()
+            for m in mimes[:1]:
+                for a in Gio.AppInfo.get_all_for_type(m):
+                    if a.get_id() not in seen and a.should_show():
+                        seen.add(a.get_id()); apps.append(a)
+            if not apps:
+                continue
+            cur = Gio.AppInfo.get_default_for_type(mimes[0], False)
+            if cur and cur.get_id() not in seen:
+                apps.insert(0, cur)
+            r = combo(title, None, [(a.get_display_name(), a.get_id()) for a in apps],
+                      lambda c=cur: c.get_id() if c else None,
+                      lambda v, ms=mimes, t=title, al=apps: self.set_default(v, ms, t, al))
+            r.add_prefix(Gtk.Image.new_from_icon_name(icon))
+            g.add(r)
+        self.add(g)
+
+        g = group("Термінал", "Відкривається на Win+Enter")
+        terms = [t for t in TERMINALS if shutil.which(t)]
+        cur = keybinds_var("terminal")
+        if cur and cur not in terms: terms.insert(0, cur)
+        r = combo("Термінал", None, [(t, t) for t in terms], lambda: cur, self.set_terminal)
+        r.add_prefix(Gtk.Image.new_from_icon_name("utilities-terminal-symbolic"))
+        g.add(r)
+        self.add(g)
+
+    def set_default(self, app_id, mimes, title, apps):
+        app = next((a for a in apps if a.get_id() == app_id), None)
+        if not app: return
+        try:
+            for m in mimes:
+                app.set_as_default_for_type(m)
+        except GLib.Error as e:
+            self.toast(f"Не вдалося: {e.message}"); return
+        if title == "Файли" and app.get_executable():   # Win+E
+            keybinds_var("files", os.path.basename(app.get_executable()))
+        self.toast(f"{title}: {app.get_display_name()}")
+
+    def set_terminal(self, t):
+        keybinds_var("terminal", t); self.toast(f"Термінал: {t}")
+
+
+# ── Користувач і час ──
+CLOCK_24 = ("{:%H:%M}", "{:%A, %d %B %Y  %H:%M}")
+CLOCK_12 = ("{:%I:%M %p}", "{:%A, %d %B %Y  %I:%M %p}")
+
+
+def accounts_user():
+    out = run(["gdbus", "call", "--system", "--dest", "org.freedesktop.Accounts", "--object-path",
+               "/org/freedesktop/Accounts", "--method", "org.freedesktop.Accounts.FindUserByName", os.environ.get("USER", "")])
+    m = re.search(r"'(/org/freedesktop/Accounts/User\d+)'", out)
+    return m.group(1) if m else None
+
+
+def accounts_call(method, arg):
+    u = accounts_user()
+    if not u: return False
+    r = subprocess.run(["gdbus", "call", "--system", "--dest", "org.freedesktop.Accounts", "--object-path", u,
+                        "--method", f"org.freedesktop.Accounts.User.{method}", arg], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+class UsersPage(Page):
+    title, icon = "Користувач і час", "avatar-default-symbolic"
+
+    def build(self):
+        user = os.environ.get("USER", "")
+        name = (run(["getent", "passwd", user]).split(":") + [""] * 5)[4].split(",")[0]
+        icon = f"/var/lib/AccountsService/icons/{user}"
+        g = group()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER, margin_bottom=6)
+        av = Adw.Avatar(size=112, text=name or user, show_initials=True)
+        if os.path.exists(icon):
+            try: av.set_custom_image(Gdk.Texture.new_from_filename(icon))
+            except GLib.Error: pass
+        box.append(av)
+        box.append(button("Змінити фото", self.pick_avatar, "pill"))
+        g.add(box)
+        self.add(g)
+
+        g = group("Обліковий запис")
+        e = Adw.EntryRow(title="Ім'я (у привітанні на екрані блокування)", text=name, show_apply_button=True)
+        e.connect("apply", lambda w: self.set_name(w.get_text()))
+        g.add(e)
+        g.add(info("Користувач", user))
+        self.add(g)
+
+        g = group("Дата й час")
+        td = lambda p: run(["timedatectl", "show", "-p", p, "--value"])
+        g.add(switch("Автоматичний час", "Синхронізація з інтернетом (NTP)", lambda: td("NTP") == "yes",
+                     lambda v: self.td(["set-ntp", "true" if v else "false"])))
+        zones = run(["timedatectl", "list-timezones"]).split("\n") or ["UTC"]
+        cur = td("Timezone")
+        r = Adw.ComboRow(title="Часовий пояс", model=Gtk.StringList.new(zones), enable_search=True,
+                         expression=Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        if cur in zones: r.set_selected(zones.index(cur))
+        r.connect("notify::selected", lambda w, _: self.td(["set-timezone", zones[w.get_selected()]])
+                  if zones[w.get_selected()] != td("Timezone") else None)
+        g.add(r)
+        try:
+            fmt = json.load(open(WAYBAR)).get("clock", {}).get("format", CLOCK_24[0])
+        except Exception:
+            fmt = CLOCK_24[0]
+        g.add(combo("Формат часу", "На панелі й екрані блокування", [("24-годинний (14:30)", "24"), ("12-годинний (2:30 PM)", "12")],
+                    lambda: "12" if "%I" in fmt else "24", self.set_clock))
+        g.add(info("Зараз", GLib.DateTime.new_now_local().format("%d.%m.%Y  %H:%M")))
+        self.add(g)
+
+    def td(self, args):
+        def done(r):
+            self.toast("Збережено" if r.returncode == 0 else "Не вдалося (потрібен пароль?)")
+        threading.Thread(target=lambda: (lambda r: GLib.idle_add(done, r))(
+            subprocess.run(["timedatectl"] + args, capture_output=True, text=True)), daemon=True).start()
+
+    def set_name(self, name):
+        self.toast("Ім'я змінено" if accounts_call("SetRealName", name) else "Не вдалося змінити ім'я")
+
+    def set_clock(self, v):
+        f, alt = CLOCK_12 if v == "12" else CLOCK_24
+        try:
+            c = json.load(open(WAYBAR))
+            c.setdefault("clock", {}).update({"format": f, "format-alt": alt})
+            if not os.path.exists(WAYBAR + ".orig"):
+                shutil.copy(WAYBAR, WAYBAR + ".orig")
+            json.dump(c, open(WAYBAR, "w"), ensure_ascii=False, indent=2)
+            run(["pkill", "-SIGUSR2", "-x", "waybar"])
+            lock = f"{HY}/hyprlock.conf"
+            s = open(lock).read()
+            s = re.sub(r"(text = cmd\[update:1000\] date \+)%[HI]", r"\g<1>" + ("%I" if v == "12" else "%H"), s)
+            open(lock, "w").write(s)
+            self.toast("Збережено")
+        except Exception as e:
+            self.toast(f"Помилка: {e}")
+
+    def pick_avatar(self):
+        dlg = Gtk.FileDialog(title="Фото користувача")
+        flt = Gtk.FileFilter(); flt.set_name("Зображення"); flt.add_mime_type("image/*")
+        store = Gio.ListStore.new(Gtk.FileFilter); store.append(flt); dlg.set_filters(store)
+
+        def done(d, res):
+            try: f = d.open_finish(res)
+            except GLib.Error: return
+            face = f"{H}/.face"
+            r = subprocess.run(["magick", f.get_path(), "-auto-orient", "-resize", "512x512^", "-gravity", "center",
+                                "-extent", "512x512", f"png:{face}"], capture_output=True)
+            if r.returncode != 0:
+                self.toast("Не вдалося відкрити зображення"); return
+            if accounts_call("SetIconFile", face):
+                self.toast("Фото змінено"); GLib.timeout_add(500, lambda: (self.refresh(), False)[1])
+            else:
+                self.toast("Збережено в ~/.face (AccountsService не прийняв)")
+        dlg.open(self.win, None, done)
 
 
 # ── Про систему ──
@@ -1091,8 +1482,8 @@ class AboutPage(Page):
 
 PAGES = [("Підключення", [NetworkPage, BluetoothPage, PhonePage]),
          ("Пристрої", [SoundPage, DisplayPage, KeyboardPage, MousePage, PowerPage]),
-         ("Робочий стіл", [AppearancePage, PanelPage, NotificationsPage, StartupPage, KeysPage]),
-         ("", [AboutPage])]
+         ("Робочий стіл", [AppearancePage, PanelPage, NotificationsPage, StartupPage, KeysPage, DefaultAppsPage]),
+         ("", [UsersPage, AboutPage])]
 
 
 # ───────────────────────── вікно ─────────────────────────
@@ -1129,7 +1520,27 @@ class Window(Adw.ApplicationWindow):
         sh = Adw.HeaderBar()
         sh.set_title_widget(Adw.WindowTitle(title="Налаштування"))
         stv.add_top_bar(sh)
-        stv.set_content(sv)
+        # пошук по налаштуваннях (Ctrl+F)
+        self.search = Gtk.SearchEntry(placeholder_text="Пошук налаштувань", margin_start=10, margin_end=10,
+                                      margin_bottom=6)
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("activate", lambda *_: self.open_result(None, self.results.get_row_at_index(0)))
+        self.search.connect("stop-search", lambda *_: self.search.set_text(""))
+        stv.add_top_bar(self.search)
+        self.results = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.results.add_css_class("navigation-sidebar")
+        self.results.connect("row-activated", self.open_result)
+        self.results.set_placeholder(Gtk.Label(label="Нічого не знайдено", margin_top=24, css_classes=["dim-label"]))
+        self.sstack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.sstack.add_named(sv, "nav")
+        self.sstack.add_named(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=self.results,
+                                                 vexpand=True), "res")
+        stv.set_content(self.sstack)
+        sc = Gtk.ShortcutController(scope=Gtk.ShortcutScope.GLOBAL)
+        sc.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>f"),
+                                         Gtk.CallbackAction.new(lambda *_: self.search.grab_focus() or True)))
+        self.add_controller(sc)
+        self.index = None
         split.set_sidebar(Adw.NavigationPage(title="Налаштування", child=stv))
 
         # вміст
@@ -1179,6 +1590,81 @@ class Window(Adw.ApplicationWindow):
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, timeout=2))
+
+    # ── пошук ──
+    def build_index(self):
+        """Назви налаштувань беремо прямо з коду сторінок (рядки з кирилицею) + описи клавіш."""
+        idx, seen = [], set()
+        cyr = re.compile("[а-яіїєґА-ЯІЇЄҐ]")
+        for cls in self.classes:
+            items = [cls.title]
+            try:
+                src = inspect.getsource(cls)
+                src = re.sub(r"(toast|note)\((?:[^()]|\([^()]*\))*\)", "", src)
+                items += re.findall(r'"([^"\\{}\n%]{3,70})"', src)
+            except (OSError, TypeError):
+                pass
+            if cls is DefaultAppsPage:
+                items += [t for t, _, _ in DEFAULT_TYPES]
+            if cls is PanelPage:
+                items += [t for _, t in STATUS_MODULES] + [t for _, _, t in OTHER_MODULES]
+            if cls is KeysPage:
+                try:
+                    items += [d.split("|")[1] for d in re.findall(r'=\s*"(.+?)"', open(f"{HY}/conf/binds-desc.lua").read())
+                              if "|" in d]
+                except OSError:
+                    pass
+            for t in items:
+                t = t.strip()
+                if cyr.search(t) and (t, cls) not in seen and not t.endswith(("…", ":")):
+                    seen.add((t, cls)); idx.append((t, cls))
+        return idx
+
+    def on_search(self, e):
+        q = e.get_text().strip().lower()
+        if not q:
+            self.sstack.set_visible_child_name("nav"); return
+        if self.index is None:
+            self.index = self.build_index()
+        words = q.split()
+        hits = [(t, c) for t, c in self.index if all(w in (t + " " + c.title).lower() for w in words)]
+        hits.sort(key=lambda h: (not h[0].lower().startswith(q), h[0] != h[1].title, len(h[0])))
+        while (r := self.results.get_row_at_index(0)):
+            self.results.remove(r)
+        for t, cls in hits[:40]:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(t), subtitle=cls.title, activatable=True)
+            row.add_prefix(Gtk.Image.new_from_icon_name(cls.icon))
+            row.target = (cls, t)
+            self.results.append(row)
+        self.sstack.set_visible_child_name("res")
+
+    def open_result(self, lb, row):
+        if not row or not hasattr(row, "target"): return
+        cls, t = row.target
+        self.lb.select_row(self.lb.get_row_at_index(self.classes.index(cls)))
+        GLib.timeout_add(150, self.highlight, self.pages.get(cls), t)
+
+    def highlight(self, page, t):
+        if not page: return False
+        esc = GLib.markup_escape_text(t)
+
+        def walk(w):
+            yield w
+            c = w.get_first_child()
+            while c:
+                yield from walk(c)
+                c = c.get_next_sibling()
+        target = None
+        for w in walk(page):
+            if isinstance(w, Adw.PreferencesRow) and w.get_title() in (t, esc):
+                target = w; break
+            if isinstance(w, Adw.PreferencesGroup) and w.get_title() in (t, esc):
+                target = next((x for x in walk(w) if isinstance(x, Adw.PreferencesRow)), None); break
+        if target:
+            target.grab_focus()
+            target.add_css_class("search-hit")
+            GLib.timeout_add(1600, lambda: (target.remove_css_class("search-hit"), False)[1])
+        return False
 
     def load_theme(self):
         """Кольори Material You з теми Waybar → змінні libadwaita."""
@@ -1238,6 +1724,8 @@ switch:checked slider { background: @on_primary; }
 levelbar block.filled { background: @primary; border-radius: 999px; }
 levelbar block { border-radius: 999px; }
 image.hero { color: @primary; }
+row.search-hit { background: alpha(@primary, .22); transition: background 300ms ease-out; }
+.accent { color: @primary; }
 """
         self.css.load_from_string(css)
 

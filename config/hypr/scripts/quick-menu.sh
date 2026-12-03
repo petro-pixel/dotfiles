@@ -34,7 +34,7 @@ case "$pick" in
     [ -n "$t" ] && printf '%s' "$t" | wl-copy && note -i edit-copy "Текст скопійовано" "$(printf '%s' "$t" | head -c 200)" \
       || note -i dialog-warning "Текст не знайдено" ;;
   *"Піпетка"*)  c=$(hyprpicker -a -n) && [ -n "$c" ] && note -i color-select "Колір скопійовано" "$c" ;;
-  *"Історія"*)  cliphist list | fuzzel --dmenu --prompt '󰅍  ' | cliphist decode | wl-copy ;;
+  *"Історія"*)  "$HOME/.config/hypr/scripts/clipboard.sh" ;;
   *"телефон"*)
     id=$(kdeconnect-cli -a --id-only 2>/dev/null | head -1)
     [ -z "$id" ] && { note -i phone "Телефон не підключено"; exit 0; }

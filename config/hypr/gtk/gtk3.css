@@ -1,0 +1,23 @@
+/* Тема Material You для GTK3 (Adwaita). Підключається так само, як gtk4.css. */
+@import url("../waybar/colors.css");
+@define-color theme_bg_color @surface;
+@define-color theme_fg_color @on_surface;
+@define-color theme_base_color @surface_container_low;
+@define-color theme_text_color @on_surface;
+@define-color theme_selected_bg_color @primary;
+@define-color theme_selected_fg_color @on_primary;
+@define-color insensitive_bg_color @surface_container;
+@define-color borders @outline_variant;
+@define-color accent_color @primary;
+@define-color accent_bg_color @primary;
+@define-color accent_fg_color @on_primary;
+@define-color window_bg_color @surface;
+@define-color window_fg_color @on_surface;
+@define-color view_bg_color @surface_container_low;
+@define-color view_fg_color @on_surface;
+@define-color headerbar_bg_color @surface;
+@define-color headerbar_fg_color @on_surface;
+@define-color popover_bg_color @surface_container_high;
+@define-color popover_fg_color @on_surface;
+@define-color card_bg_color @surface_container;
+@define-color card_fg_color @on_surface;

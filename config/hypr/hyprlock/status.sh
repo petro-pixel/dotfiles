@@ -1,5 +1,5 @@
 #!/bin/sh
-# Рядки для hyprlock: status.sh greeting|battery|media|layout
+# Рядки для hyprlock: status.sh date|greeting|battery|phone|title|artist|controls|art
 case "$1" in
   date)   # «Субота, 28 листопада»
     set -- січня лютого березня квітня травня червня липня серпня вересня жовтня листопада грудня
@@ -19,6 +19,16 @@ case "$1" in
     elif [ $c -ge 90 ]; then i="󰁹"; elif [ $c -ge 60 ]; then i="󰂀"
     elif [ $c -ge 30 ]; then i="󰁾"; elif [ $c -ge 15 ]; then i="󰁻"; else i="󰂃"; fi
     echo "$i  $c%" ;;
+  phone)   # «󰄜 87%   󰂚 3» — телефон через KDE Connect (лише кількість сповіщень, без тексту)
+    command -v kdeconnect-cli >/dev/null || exit 0
+    id=$(kdeconnect-cli -a --id-only 2>/dev/null | head -1); [ -n "$id" ] || exit 0
+    B=org.kde.kdeconnect; D=/modules/kdeconnect/devices/$id
+    pct=$(busctl --user get-property $B $D/battery $B.device.battery charge 2>/dev/null | cut -d' ' -f2)
+    chg=$(busctl --user get-property $B $D/battery $B.device.battery isCharging 2>/dev/null | cut -d' ' -f2)
+    n=$(busctl --user call $B $D/notifications $B.device.notifications activeNotifications 2>/dev/null | cut -d' ' -f2)
+    out="󰄜"; [ -n "$pct" ] && [ "$pct" -ge 0 ] 2>/dev/null && out="$out  $pct%"; [ "$chg" = true ] && out="$out 󱐋"
+    [ -n "$n" ] && [ "$n" -gt 0 ] 2>/dev/null && out="$out     󰂚  $n"
+    echo "$out" ;;
   media|title)   # назва (без « - YouTube» та номерів на кшталт «(7618)»)
     command -v playerctl >/dev/null || exit 0
     st=$(playerctl status 2>/dev/null); [ "$st" = Playing ] || [ "$st" = Paused ] || exit 0

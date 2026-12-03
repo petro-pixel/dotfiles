@@ -12,4 +12,5 @@ require("conf.keybinds")  -- клавіші (як у Sway)
 require("conf.alttab")    -- Alt+Tab
 require("conf.autostart") -- автозапуск
 require("conf.tray-apps")  -- програми в треї
+require("conf.power")     -- від батареї: без розмиття (power-auto.conf)
 require("conf.user")      -- зміни з програми «Налаштування» (генерується, підключати останнім)

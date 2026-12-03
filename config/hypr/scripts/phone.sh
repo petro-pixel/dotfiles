@@ -1,5 +1,5 @@
 #!/bin/sh
-# Телефон через KDE Connect: phone.sh status (JSON для Waybar) | menu
+# Телефон через KDE Connect: phone.sh status (JSON для Waybar) | menu | mirror (екран через scrcpy)
 command -v kdeconnect-cli >/dev/null || { [ "$1" = status ] && echo '{"text":""}' || notify-send -a Телефон "KDE Connect не встановлено" "sudo apt install kdeconnect"; exit 0; }
 
 B=org.kde.kdeconnect; D=/modules/kdeconnect/devices
@@ -15,7 +15,34 @@ bar()  { f=$(( ($1 + 10) / 20 )); i=0; s=""; while [ $i -lt 5 ]; do [ $i -lt $f 
 batt_icon() { set -- $1 $2; [ "$2" = true ] && { echo 󰂄; return; }; set -- 󰁺 󰁻 󰁼 󰁽 󰁾 󰁿 󰂀 󰂁 󰂂 󰁹 "$1"; eval "n=\${11}"; k=$(( n / 10 )); [ $k -gt 9 ] && k=9; [ $k -lt 0 ] && k=0; eval "echo \${$((k+1))}"; }
 sig_icon()  { case "$1" in 0) echo 󰢿;; 1) echo 󰢼;; 2) echo 󰢽;; *) echo 󰢾;; esac; }
 
+# Екран телефона на ПК (scrcpy через adb): USB, або Wi‑Fi (adb connect IP:5555 — IP бере з KDE Connect).
+# Після першого підключення кабелем вмикаємо adb по Wi‑Fi (діє до перезавантаження телефона).
+mirror() {
+  command -v scrcpy >/dev/null || { note "scrcpy не встановлено" "sudo apt install scrcpy"; return; }
+  adb start-server >/dev/null 2>&1
+  serial=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+  if [ -z "$serial" ]; then
+    id=$(dev); ip=""
+    [ -n "$id" ] && ip=$(prop "$id" "" "" reachableAddresses | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+    if [ -n "$ip" ] && timeout 6 adb connect "$ip:5555" 2>/dev/null | grep -q "connected to"; then serial="$ip:5555"; fi
+  fi
+  if [ -z "$serial" ]; then
+    note -i dialog-information "Підключи телефон кабелем" "Один раз: на телефоні увімкни «Параметри розробника → Налагодження по USB», під'єднай кабель і дозволь доступ. Далі працюватиме й по Wi‑Fi."
+    return
+  fi
+  scrcpy -s "$serial" --window-title "Телефон" --stay-awake --no-audio-playback >/dev/null 2>&1 &
+  sp=$!
+  sleep 4
+  if ! kill -0 $sp 2>/dev/null; then
+    adb devices | grep -q "unauthorized" && note "Дозволь налагодження на телефоні" "Підтверди запит «Дозволити налагодження по USB?» і спробуй ще раз" \
+      || note "Не вдалося показати екран" "Перевір, чи увімкнене налагодження по USB"
+    return
+  fi
+  case "$serial" in *:*) ;; *) wait $sp; adb -s "$serial" tcpip 5555 >/dev/null 2>&1 ;; esac
+}
+
 case "$1" in
+  mirror) mirror; exit 0 ;;
   status)
     id=$(dev)
     if [ -z "$id" ]; then
@@ -70,7 +97,7 @@ case "$1" in
 
     items="󰂞   Знайти телефон\n󰈔   Надіслати файли\n󰅍   Надіслати буфер обміну"
     [ "$nn" -gt 0 ] && items="$items\n󰂚   Сповіщення  ($nn)"
-    items="$items\n󰍦   Повідомлення SMS\n󰄀   Фото з камери телефона\n󰒓   Відкрити KDE Connect"
+    items="$items\n󰍹   Екран телефона на ПК\n󰍦   Повідомлення SMS\n󰄀   Фото з камери телефона\n󰒓   Відкрити KDE Connect"
     pick=$(printf "$items" | fuzzel --dmenu --prompt "$head" --lines $(printf "$items" | wc -l | awk '{print $1+1}') --width 48) || exit 0
     case "$pick" in
       *Знайти*)  kdeconnect-cli -d "$id" --ring ;;
@@ -91,6 +118,7 @@ case "$1" in
           list="$list${a:-?}  ·  ${t}${x:+ — $x}\n"
         done
         printf "$list" | fuzzel --dmenu --prompt "󰂚  Сповіщення телефону   " --lines 8 --width 60 >/dev/null ;;
+      *Екран*)   mirror ;;
       *SMS*)     kdeconnect-sms & ;;
       *Фото*)
         dir="$(xdg-user-dir PICTURES)/Телефон"; mkdir -p "$dir"; f="$dir/$(date +%F_%H-%M-%S).jpg"

@@ -6,6 +6,9 @@ local files    = "nautilus"
 local lock     = "loginctl lock-session"
 local shots    = "$HOME/Зображення/Скріншоти"
 
+-- Перепризначення з програми «Налаштування → Гарячі клавіші» (conf/keyremap.lua, генерується)
+pcall(require, "conf.keyremap")
+
 local function b(keys, d, o)
     local desc = KEYDESC and KEYDESC[keys]
     if desc then
@@ -14,8 +17,14 @@ local function b(keys, d, o)
         opts.description = desc
         o = opts
     end
-    hl.bind(keys, d, o)
+    hl.bind((KEYREMAP and KEYREMAP[keys]) or keys, d, o)
 end
+
+-- Запис нової комбінації в «Налаштуваннях»: Hyprland тимчасово не перехоплює клавіші
+-- (програма сама повертає reset; аварійний вихід — Win+Esc)
+hl.define_submap("keycapture", function()
+    hl.bind("SUPER + escape", hl.dsp.submap("reset"))
+end)
 local exec = hl.dsp.exec_cmd
 local HOME_SETTINGS = "$HOME/.config/hypr/settings-app/hyprsettings.py"
 
@@ -24,7 +33,7 @@ b(mod .. " + Return", exec(terminal))
 b(mod .. " + D",      exec(menu))
 b(mod .. " + E",      exec(files))
 b(mod .. " + Escape", exec(lock))
-b(mod .. " + V",      exec("cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"))
+b(mod .. " + V",      exec("$HOME/.config/hypr/scripts/clipboard.sh"))   -- історія буфера з картинками
 b(mod .. " + SHIFT + F23", exec("$HOME/.config/hypr/scripts/quick-menu.sh")) -- клавіша Copilot: швидкі дії
 
 -- Вікна

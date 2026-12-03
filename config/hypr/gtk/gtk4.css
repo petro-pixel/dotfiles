@@ -1,0 +1,54 @@
+/* Тема Material You для GTK4 / libadwaita (Nautilus, Калькулятор, Налаштування…).
+   Підключається лише в сеансі Hyprland: scripts/gtk-theme.sh робить посилання
+   ~/.config/gtk-4.0/gtk.css → цей файл і прибирає його при виході (GNOME не зачіпається).
+   Кольори — з теми зі шпалер (matyou.py → waybar/colors.css). Нові вікна — нові кольори. */
+@import url("../waybar/colors.css");
+
+@define-color accent_color @primary;
+@define-color accent_bg_color @primary;
+@define-color accent_fg_color @on_primary;
+@define-color window_bg_color @surface;
+@define-color window_fg_color @on_surface;
+@define-color view_bg_color @surface_container_low;
+@define-color view_fg_color @on_surface;
+@define-color headerbar_bg_color @surface;
+@define-color headerbar_fg_color @on_surface;
+@define-color headerbar_backdrop_color @surface;
+@define-color sidebar_bg_color @surface_container_low;
+@define-color sidebar_fg_color @on_surface;
+@define-color sidebar_backdrop_color @surface_container_low;
+@define-color secondary_sidebar_bg_color @surface_container_low;
+@define-color secondary_sidebar_fg_color @on_surface;
+@define-color card_bg_color @surface_container;
+@define-color card_fg_color @on_surface;
+@define-color dialog_bg_color @surface_container_high;
+@define-color dialog_fg_color @on_surface;
+@define-color popover_bg_color @surface_container_high;
+@define-color popover_fg_color @on_surface;
+@define-color thumbnail_bg_color @surface_container;
+@define-color thumbnail_fg_color @on_surface;
+@define-color destructive_bg_color @error;
+@define-color destructive_fg_color @on_error;
+@define-color destructive_color @error;
+@define-color success_color @tertiary;
+@define-color warning_color @tertiary;
+@define-color error_color @error;
+
+:root {
+  --accent-color: @primary; --accent-bg-color: @primary; --accent-fg-color: @on_primary;
+  --window-bg-color: @surface; --window-fg-color: @on_surface;
+  --view-bg-color: @surface_container_low; --view-fg-color: @on_surface;
+  --headerbar-bg-color: @surface; --headerbar-fg-color: @on_surface; --headerbar-backdrop-color: @surface;
+  --sidebar-bg-color: @surface_container_low; --sidebar-fg-color: @on_surface;
+  --sidebar-backdrop-color: @surface_container_low;
+  --secondary-sidebar-bg-color: @surface_container_low; --secondary-sidebar-fg-color: @on_surface;
+  --card-bg-color: @surface_container; --card-fg-color: @on_surface;
+  --dialog-bg-color: @surface_container_high; --dialog-fg-color: @on_surface;
+  --popover-bg-color: @surface_container_high; --popover-fg-color: @on_surface;
+  --thumbnail-bg-color: @surface_container; --thumbnail-fg-color: @on_surface;
+  --destructive-bg-color: @error; --destructive-fg-color: @on_error; --destructive-color: @error;
+  --success-color: @tertiary; --warning-color: @tertiary; --error-color: @error;
+}
+
+/* Material 3: виділення в боковій панелі — пігулка secondary_container */
+.navigation-sidebar row:selected { background: @secondary_container; color: @on_secondary_container; }
