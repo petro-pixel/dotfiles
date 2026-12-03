@@ -27,6 +27,10 @@ hl.window_rule({ name = "pip", match = { title = "^([Pp]icture[-\\s]?[Ii]n[-\\s]
     size = { "(monitor_w*0.25)", "(monitor_h*0.25)" },
     move = { "(monitor_w*0.73)", "(monitor_h*0.72)" } })
 
+-- Швидкий перегляд (gnome-sushi, Пробіл у Nautilus): плаваюче вікно по центру, як у GNOME
+hl.window_rule({ name = "sushi", match = { class = "^(org.gnome.NautilusPreviewer)$" }, float = true, center = true,
+    size = { "(monitor_w*0.6)", "(monitor_h*0.75)" } })
+
 -- Екран телефона (scrcpy): плаваюче вікно справа, власний розмір вікна телефона
 hl.window_rule({ name = "scrcpy", match = { class = "^(scrcpy)$" }, float = true, keep_aspect_ratio = true,
     move = { "(monitor_w*0.72)", "(monitor_h*0.08)" } })
