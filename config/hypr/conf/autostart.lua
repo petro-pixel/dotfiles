@@ -1,8 +1,7 @@
 hl.on("hyprland.start", function()
     -- передати змінні сеансу в systemd/D-Bus (для polkit, порталів, демонстрації екрана)
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE DISPLAY && systemctl --user start hyprpolkitagent")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE DISPLAY && systemctl --user start hyprpolkitagent && (systemctl --user start swaync.service || mako)")  -- сповіщення (swaync) лише після змінних сеансу
     hl.exec_cmd("waybar -c $HOME/.config/waybar/hyprland.jsonc -s $HOME/.config/waybar/hyprland.css")
-    hl.exec_cmd("command -v swaync >/dev/null && swaync || mako")   -- сповіщення + швидкі налаштування
     hl.exec_cmd("command -v blueman-applet >/dev/null && blueman-applet")
     hl.exec_cmd("wl-paste --watch cliphist store")
     hl.exec_cmd("command -v swayosd-server >/dev/null && swayosd-server")  -- OSD гучності/яскравості (scripts/osd.sh)

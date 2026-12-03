@@ -34,6 +34,11 @@ c "Копіюю конфіги в $CFG…"
   chmod --reference="$src" "$dst"
 done
 
+# Перше сповіщення запускає swaync, а не mako (інакше Win+N не працює; GNOME не зачіпає)
+mkdir -p "$HOME/.local/share/dbus-1/services"
+printf '[D-BUS Service]\nName=org.freedesktop.Notifications\nExec=/usr/bin/swaync\nSystemdService=swaync.service\n' \
+  > "$HOME/.local/share/dbus-1/services/fr.emersion.mako.service"
+
 # Порожній файл для програми «Налаштування» (hyprland.lua підключає його останнім)
 [ -f "$CFG/hypr/conf/user.lua" ] || echo "-- зміни з програми «Налаштування» (Win+I)" > "$CFG/hypr/conf/user.lua"
 
