@@ -17,6 +17,7 @@ local function b(keys, d, o)
     hl.bind(keys, d, o)
 end
 local exec = hl.dsp.exec_cmd
+local HOME_SETTINGS = "$HOME/.config/hypr/settings-app/hyprsettings.py"
 
 -- Програми
 b(mod .. " + Return", exec(terminal))
@@ -24,6 +25,7 @@ b(mod .. " + D",      exec(menu))
 b(mod .. " + E",      exec(files))
 b(mod .. " + Escape", exec(lock))
 b(mod .. " + V",      exec("cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"))
+b(mod .. " + SHIFT + F23", exec("$HOME/.config/hypr/scripts/quick-menu.sh")) -- клавіша Copilot: швидкі дії
 
 -- Вікна
 b(mod .. " + Q",               hl.dsp.window.close())
@@ -110,7 +112,7 @@ b(mod .. " + ALT + down",  exec(sc .. "volume.sh down"), LR)
 b("XF86Bluetooth",  exec(sc .. "bluetooth-toggle.sh"), L)
 b("XF86Calculator", exec("gnome-calculator"))
 b("XF86Search",     exec(menu))
-b("XF86Tools",      exec(sc .. "settings.sh"))
+b("XF86Tools",      exec(HOME_SETTINGS))
 b("XF86Display",    exec(sc .. "settings.sh display"))
 b("XF86Favorites",  exec(sc .. "wallpaper.sh"))
 b("XF86ScreenSaver", exec(lock))
@@ -126,12 +128,13 @@ b(mod .. " + SHIFT + N", exec(sc .. "nightlight.sh toggle"))  -- нічний р
 b(mod .. " + slash", exec(sc .. "keybinds.sh"))       -- шпаргалка клавіш
 b(mod .. " + F1",    exec(sc .. "keybinds.sh"))
 b(mod .. " + N", exec("swaync-client -t -sw"))           -- центр сповіщень / швидкі налаштування
-b(mod .. " + I", exec(sc .. "settings.sh"))               -- налаштування
+b(mod .. " + I", exec(HOME_SETTINGS))                     -- налаштування
 b(mod .. " + B", exec("blueman-manager || " .. sc .. "settings.sh bluetooth"))
 b(mod .. " + W", exec(sc .. "wallpaper.sh"))               -- шпалери + тема
 b(mod .. " + G",         exec(sc .. "gamemode.sh toggle"))   -- ігровий режим
 b(mod .. " + SHIFT + G", exec(sc .. "gamepad.sh menu"))      -- контролер
 b(mod .. " + SHIFT + P", exec(sc .. "power-profile.sh menu"))-- режими живлення
+b(mod .. " + ALT + P",   exec(sc .. "phone.sh menu"))        -- телефон (KDE Connect)
 b("XF86Launch4",         exec(sc .. "power-profile.sh cycle"), L)  -- Fn+Q на IdeaPad
 
 -- Сесія

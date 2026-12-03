@@ -1,6 +1,6 @@
 #!/bin/sh
 # Режими живлення: power-profile.sh [status|cycle|menu|set <профіль>]
-osd() { notify-send -a osd -u low -t 1500 -h string:x-canonical-private-synchronous:osd -i "$2" "$1"; }
+osd() { "$HOME/.config/hypr/scripts/osd.sh" "$1" "$2"; }
 name() { case "$1" in performance) echo "Продуктивність";; balanced) echo "Баланс";; power-saver) echo "Економія";; esac; }
 icon() { case "$1" in performance) echo "󰓅";; balanced) echo "󰾅";; power-saver) echo "󰾆";; esac; }
 cur=$(powerprofilesctl get)

@@ -5,8 +5,8 @@ warned=100; prev_ac=$(cat $A/online 2>/dev/null)
 while :; do
   c=$(cat $B/capacity 2>/dev/null || echo 100); ac=$(cat $A/online 2>/dev/null || echo 1)
   if [ "$ac" != "$prev_ac" ]; then            # підключили/відключили зарядку
-    if [ "$ac" = 1 ]; then notify-send -a osd -u low -t 1500 -h string:x-canonical-private-synchronous:osd -i battery-full-charging-symbolic "Зарядка підключена" "$c%"
-    else notify-send -a osd -u low -t 1500 -h string:x-canonical-private-synchronous:osd -i battery-symbolic "Від батареї" "$c%"; fi
+    if [ "$ac" = 1 ]; then "$HOME/.config/hypr/scripts/osd.sh" "Зарядка підключена · $c%" battery-full-charging-symbolic
+    else "$HOME/.config/hypr/scripts/osd.sh" "Від батареї · $c%" battery-symbolic; fi
     prev_ac=$ac; warned=100
   fi
   if [ "$ac" = 0 ]; then

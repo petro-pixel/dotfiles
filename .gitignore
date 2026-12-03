@@ -9,3 +9,4 @@ config/mako/
 config/qt6ct/
 __pycache__/
 *.pyc
+config/fastfetch/config.jsonc

@@ -101,6 +101,11 @@ window#waybar.empty #window { background: transparent; border-color: transparent
 #custom-gamemode.off { color: @outline; }
 #custom-nightlight.on { background: @tertiary_container; color: @on_tertiary_container; }
 #custom-nightlight.off { color: @outline; }
+#custom-phone.ok { color: @primary; }
+#custom-phone.charging { color: @tertiary; }
+#custom-phone.low { background: @tertiary_container; color: @on_tertiary_container; }
+#custom-phone.critical { background: @error_container; color: @on_error_container; }
+#custom-phone.off { color: @outline; }
 #custom-gamepad.low { background: @error_container; color: @on_error_container; }
 
 #language {
@@ -110,7 +115,7 @@ window#waybar.empty #window { background: transparent; border-color: transparent
 }
 #status { padding: 0 6px; }
 #bluetooth, #network, #pulseaudio, #backlight, #battery,
-#custom-power-profile, #custom-gamemode, #custom-gamepad, #custom-nightlight {
+#custom-power-profile, #custom-gamemode, #custom-gamepad, #custom-nightlight, #custom-phone {
   font-family: "Roboto", "JetBrainsMono Nerd Font Propo";
   font-size: 14px;
   padding: 0 8px;
@@ -120,7 +125,7 @@ window#waybar.empty #window { background: transparent; border-color: transparent
   transition: background 200ms ease, color 200ms ease;
 }
 #bluetooth:hover, #network:hover, #pulseaudio:hover, #backlight:hover, #battery:hover,
-#custom-power-profile:hover, #custom-gamemode:hover, #custom-gamepad:hover, #custom-nightlight:hover,
+#custom-power-profile:hover, #custom-gamemode:hover, #custom-gamepad:hover, #custom-nightlight:hover, #custom-phone:hover,
 #custom-notifications:hover, #language:hover {
   background: alpha(@surface_container_highest, 0.95);
 }

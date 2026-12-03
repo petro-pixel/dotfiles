@@ -14,9 +14,15 @@
     "lazyvim.plugins.extras.editor.inc-rename",
     "lazyvim.plugins.extras.editor.dial",
     "lazyvim.plugins.extras.ui.treesitter-context",
-    "lazyvim.plugins.extras.util.mini-hipatterns"
+    "lazyvim.plugins.extras.util.mini-hipatterns",
+    "lazyvim.plugins.extras.editor.overseer",
+    "lazyvim.plugins.extras.lang.git",
+    "lazyvim.plugins.extras.lang.docker",
+    "lazyvim.plugins.extras.formatting.prettier"
   ],
   "install_version": 8,
-  "news": { "NEWS.md": "11866" },
+  "news": {
+    "NEWS.md": "11866"
+  },
   "version": 8
 }

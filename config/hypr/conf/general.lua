@@ -10,7 +10,7 @@ hl.config({
         repeat_delay = 300,
         repeat_rate  = 40,
         follow_mouse = 1,
-        sensitivity  = 0,
+        sensitivity  = 0,     -- базове значення; для кожного пристрою нижче окремо
         touchpad = {
             natural_scroll       = true,
             tap_to_click         = true,
@@ -88,6 +88,10 @@ hl.config({
 
     render = { direct_scanout = 2 },   -- пряме виведення для повноекранних ігор (менша затримка)
 })
+
+-- Чутливість окремо для тачпада і мишки (від -1.0 до 1.0)
+hl.device({ name = "elan06fa:00-04f3:327e-touchpad", sensitivity = 0.0 })   -- тачпад
+hl.device({ name = "r1mouse1-mouse",                 sensitivity = -0.6 })   -- мишка
 
 -- Жести тачпада
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })   -- 3 пальці ←→: робочі столи

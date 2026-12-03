@@ -103,12 +103,8 @@
   "group/status": {
     "orientation": "inherit",
     "modules": [
-      "custom/gamepad",
-      "custom/gamemode",
-      "custom/nightlight",
-      "custom/power-profile",
-      "bluetooth",
       "network",
+      "bluetooth",
       "pulseaudio",
       "backlight",
       "battery"
@@ -146,6 +142,14 @@
     "signal": 11,
     "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{text}</span>",
     "on-click": "@HOME@/.config/hypr/scripts/record.sh stop"
+  },
+  "custom/phone": {
+    "exec": "@HOME@/.config/hypr/scripts/phone.sh status",
+    "return-type": "json",
+    "interval": 20,
+    "format": "{text}",
+    "on-click": "@HOME@/.config/hypr/scripts/phone.sh menu",
+    "on-click-right": "kdeconnect-app"
   },
   "custom/gamepad": {
     "signal": 12,
@@ -267,7 +271,8 @@
   "custom/settings": {
     "format": "󰒓",
     "tooltip-format": "Налаштування",
-    "on-click": "@HOME@/.config/hypr/scripts/settings.sh"
+    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py",
+    "on-click-right": "@HOME@/.config/hypr/scripts/settings.sh"
   },
   "custom/power": {
     "format": "󰐥",

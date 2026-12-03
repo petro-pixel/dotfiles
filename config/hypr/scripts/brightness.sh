@@ -11,5 +11,4 @@ min=$(( max / 100 )); [ $new -lt $min ] && new=$min; [ $new -gt $max ] && new=$m
 busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto \
   org.freedesktop.login1.Session SetBrightness ssu backlight "$dev" "$new"
 pct=$(( new * 100 / max ))
-notify-send -a osd -u low -t 1200 -h string:x-canonical-private-synchronous:osd \
-  -h int:value:$pct -i display-brightness-symbolic "Яскравість" "$pct%"
+exec "$(dirname "$0")/osd.sh" "Яскравість" display-brightness-symbolic $pct

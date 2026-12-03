@@ -1,0 +1,35 @@
+// ШАБЛОН. config.jsonc генерує ~/.config/hypr/scripts/matyou-fastfetch.py з палітри шпалер — редагуй тут.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {"type": "file", "source": "~/.config/fastfetch/donut.txt", "color": {"1": "{{dough}}", "2": "{{primary}}", "3": "{{on_surface}}", "4": "{{tertiary}}", "5": "{{on_primary_container}}", "6": "{{outline}}"}, "padding": {"top": 2, "left": 2, "right": 3}},
+  "display": {
+    "separator": "  ",
+    "color": { "keys": "{{primary}}", "title": "{{primary}}", "output": "{{on_surface}}" },
+    "key": { "width": 16 },
+    "size": { "binaryPrefix": "jedec", "maxPrefix": "GB", "ndigits": 1 },
+    "bar": { "char": { "elapsed": "━", "total": "━" }, "border": { "left": "", "right": "" }, "width": 12 },
+    "percent": { "type": ["num", "bar"], "color": { "green": "{{primary}}", "yellow": "{{tertiary}}", "red": "{{error}}" } }
+  },
+  "modules": [
+    "break",
+    { "type": "title", "format": "{user-name-colored}{at-symbol-colored}{host-name-colored}" },
+    { "type": "custom", "format": "\u001b[{{outline}}m──── \u001b[1;{{primary}}m Система \u001b[0;{{outline}}m────────────────────────────────" },
+    { "type": "os",       "keyColor": "{{primary}}", "key": "  󰣭 ОС",       "format": "lesbian {version-id}" },
+    { "type": "kernel",   "keyColor": "{{primary}}", "key": "  󰌽 Ядро",      "format": "{release}" },
+    { "type": "wm",       "keyColor": "{{primary}}", "key": "  󰖯 Оболонка",  "format": "{pretty-name} {version}" },
+    { "type": "terminal", "keyColor": "{{primary}}", "key": "  󰆍 Термінал",  "format": "{pretty-name}" },
+    { "type": "shell",    "keyColor": "{{primary}}", "key": "  󰞷 Shell",     "format": "{pretty-name} {version}" },
+    { "type": "packages", "keyColor": "{{primary}}", "key": "  󰏖 Пакети",    "format": "{all} (apt {dpkg}, flatpak {flatpak-all}, snap {snap})" },
+    { "type": "uptime",   "keyColor": "{{primary}}", "key": "  󰅐 Працює",    "format": "{?days}{days} дн {?}{hours} год {minutes} хв" },
+    { "type": "custom", "format": "\u001b[{{outline}}m──── \u001b[1;{{tertiary}}m Залізо \u001b[0;{{outline}}m─────────────────────────────────" },
+    { "type": "host",     "keyColor": "{{tertiary}}", "key": "  󰌢 Ноутбук",   "format": "{name}" },
+    { "type": "cpu",      "keyColor": "{{tertiary}}", "key": "  󰻠 Процесор",  "format": "{name} ({cores-logical}) @ {freq-max}" },
+    { "type": "gpu",      "keyColor": "{{tertiary}}", "key": "  󰢮 Графіка",   "format": "{name}", "hideType": "none" },
+    { "type": "display",  "keyColor": "{{tertiary}}", "key": "  󰍹 Екран",     "format": "{width}x{height} @ {refresh-rate} Гц" },
+    { "type": "memory",   "keyColor": "{{tertiary}}", "key": "  󰘚 Пам'ять" },
+    { "type": "disk",     "keyColor": "{{tertiary}}", "key": "  󰋊 Диск",      "folders": "/" },
+    { "type": "battery",  "keyColor": "{{tertiary}}", "key": "  󰁹 Батарея",   "format": "{capacity-bar} {capacity}" },
+    "break",
+    { "type": "custom", "format": "  \u001b[{{primary}}m● \u001b[{{on_primary_container}}m● \u001b[{{primary_container}}m● \u001b[{{secondary}}m● \u001b[{{tertiary}}m● \u001b[{{tertiary_container}}m● \u001b[{{outline}}m● \u001b[{{on_surface}}m●\u001b[0m" }
+  ]
+}

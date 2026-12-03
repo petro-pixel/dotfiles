@@ -1,0 +1,1264 @@
+#!/usr/bin/env python3
+# Налаштування Hyprland — аналог налаштувань GNOME для цього робочого столу.
+# Зміни застосовуються одразу (hyprctl eval) і зберігаються:
+#   ~/.config/hypr/settings.json  — що змінено в програмі
+#   ~/.config/hypr/conf/user.lua  — згенерований Lua (підключений останнім у hyprland.lua)
+import gi, json, os, re, shutil, subprocess, threading, platform, socket
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
+
+H = os.path.expanduser("~")
+HY = f"{H}/.config/hypr"
+SC = f"{HY}/scripts"
+STORE = f"{HY}/settings.json"
+USERLUA = f"{HY}/conf/user.lua"
+WAYBAR = f"{H}/.config/waybar/hyprland.jsonc"
+SWAYNC = f"{H}/.config/swaync/config.json"
+IDLE = f"{HY}/hypridle.conf"
+TRAY = f"{HY}/conf/tray-apps.lua"
+WALLS = f"{H}/Зображення/Шпалери"
+APP_ID = "ua.pixel.HyprSettings"
+
+
+# ───────────────────────── утиліти ─────────────────────────
+def run(cmd, shell=False):
+    try:
+        return subprocess.run(cmd, shell=shell, capture_output=True, text=True, timeout=20).stdout.strip()
+    except Exception:
+        return ""
+
+
+def spawn(cmd):
+    subprocess.Popen(cmd if isinstance(cmd, list) else ["sh", "-c", cmd], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def bg(work, done=None):
+    """work() у фоні, done(result) — у головному потоці."""
+    def t():
+        r = work()
+        if done:
+            GLib.idle_add(lambda: (done(r), False)[1])
+    threading.Thread(target=t, daemon=True).start()
+
+
+def getopt(key):
+    try:
+        d = json.loads(run(["hyprctl", "getoption", key, "-j"]))
+    except Exception:
+        return None
+    for k in ("bool", "int", "float", "str"):
+        if k in d:
+            return d[k]
+    if "css" in d:
+        return int(str(d["css"])[0]) if d["css"] else 0
+    return None
+
+
+def lua(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(round(v, 3)) if isinstance(v, float) else str(v)
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{k} = {lua(x)}" for k, x in v.items()) + " }"
+    return json.dumps(str(v), ensure_ascii=False)
+
+
+def nest(flat):
+    out = {}
+    for k, v in flat.items():
+        cur = out
+        parts = k.split(":")
+        for p in parts[:-1]:
+            cur = cur.setdefault(p, {})
+        cur[parts[-1]] = v
+    return out
+
+
+def hypr_eval(code):
+    run(["hyprctl", "eval", code])
+
+
+def osd(text, icon="preferences-system"):
+    spawn(["notify-send", "-a", "osd", "-u", "low", "-t", "1200",
+           "-h", "string:x-canonical-private-synchronous:osd", "-i", icon, text])
+
+
+# ───────────────────────── сховище ─────────────────────────
+class Store:
+    def __init__(self):
+        try:
+            self.d = json.load(open(STORE))
+        except Exception:
+            self.d = {}
+        for k, dv in (("hypr", {}), ("devices", {}), ("monitors", {})):
+            self.d.setdefault(k, dv)
+
+    def save(self):
+        json.dump(self.d, open(STORE, "w"), ensure_ascii=False, indent=2)
+        self.write_lua()
+
+    def write_lua(self):
+        L = ["-- Згенеровано програмою «Налаштування» (hyprsettings.py). Не редагуй вручну —",
+             "-- зміни перезапишуться. Скинути: видали цей файл і settings.json.", ""]
+        if self.d["hypr"]:
+            L.append(f"hl.config({lua(nest(self.d['hypr']))})")
+        for name, sens in self.d["devices"].items():
+            L.append(f"hl.device({lua({'name': name, 'sensitivity': sens})})")
+        for name, m in self.d["monitors"].items():
+            L.append(f"hl.monitor({lua(dict(output=name, **m))})")
+        open(USERLUA, "w").write("\n".join(L) + "\n")
+
+    def set_hypr(self, key, val):
+        self.d["hypr"][key] = val
+        self.save()
+        hypr_eval(f"hl.config({lua(nest({key: val}))})")
+
+    def reset(self, *prefixes):
+        if not prefixes:
+            self.d["hypr"].clear(); self.d["devices"].clear(); self.d["monitors"].clear()
+        else:
+            for k in [k for k in self.d["hypr"] if k.startswith(prefixes)]:
+                del self.d["hypr"][k]
+        self.save()
+        run(["hyprctl", "reload"])
+
+
+ST = Store()
+
+
+# ───────────────────────── віджети-рядки ─────────────────────────
+def group(title=None, desc=None):
+    g = Adw.PreferencesGroup()
+    if title:
+        g.set_title(title)
+    if desc:
+        g.set_description(desc)
+    return g
+
+
+def switch(title, sub, get, setter):
+    r = Adw.SwitchRow(title=title)
+    if sub:
+        r.set_subtitle(sub)
+    r.set_active(bool(get()))
+    r.connect("notify::active", lambda w, _: setter(w.get_active()))
+    return r
+
+
+def spin(title, sub, lo, hi, step, get, setter, digits=0):
+    adj = Gtk.Adjustment(lower=lo, upper=hi, step_increment=step, page_increment=step * 5)
+    r = Adw.SpinRow(title=title, adjustment=adj, digits=digits)
+    if sub:
+        r.set_subtitle(sub)
+    v = get()
+    r.set_value(v if v is not None else lo)
+    pending = {"id": 0}
+
+    def changed(w, _):
+        if pending["id"]:
+            GLib.source_remove(pending["id"])
+        val = w.get_value()
+        val = round(val, digits) if digits else int(val)
+        pending["id"] = GLib.timeout_add(250, lambda: (setter(val), pending.update(id=0), False)[2])
+    r.connect("notify::value", changed)
+    return r
+
+
+def combo(title, sub, options, get, setter):
+    """options: [(label, value)]"""
+    r = Adw.ComboRow(title=title, model=Gtk.StringList.new([o[0] for o in options]))
+    if sub:
+        r.set_subtitle(sub)
+    cur = get()
+    vals = [o[1] for o in options]
+    if cur in vals:
+        r.set_selected(vals.index(cur))
+    r.connect("notify::selected", lambda w, _: setter(vals[w.get_selected()]) if w.get_selected() < len(vals) else None)
+    return r
+
+
+def slider(title, lo, hi, step, get, setter, icon=None, fmt=None):
+    r = Adw.ActionRow(title=title)
+    if icon:
+        r.add_prefix(Gtk.Image.new_from_icon_name(icon))
+    sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+    sc.set_hexpand(True); sc.set_size_request(260, -1); sc.set_valign(Gtk.Align.CENTER)
+    sc.set_draw_value(fmt is not None)
+    if fmt:
+        sc.set_format_value_func(lambda s, v: fmt(v))
+        sc.set_value_pos(Gtk.PositionType.RIGHT)
+    v = get()
+    sc.set_value(v if v is not None else lo)
+    pending = {"id": 0}
+
+    def changed(s):
+        if pending["id"]:
+            GLib.source_remove(pending["id"])
+        pending["id"] = GLib.timeout_add(120, lambda: (setter(s.get_value()), pending.update(id=0), False)[2])
+    sc.connect("value-changed", changed)
+    r.add_suffix(sc)
+    r.scale = sc
+    return r
+
+
+def action(title, sub, cb, icon="go-next-symbolic", prefix=None):
+    r = Adw.ActionRow(title=title, activatable=True)
+    if sub:
+        r.set_subtitle(sub)
+    if prefix:
+        r.add_prefix(Gtk.Image.new_from_icon_name(prefix))
+    r.add_suffix(Gtk.Image.new_from_icon_name(icon))
+    r.connect("activated", lambda *_: cb())
+    return r
+
+
+def info(title, value, copy=False):
+    r = Adw.ActionRow(title=title)
+    r.add_css_class("property")
+    r.set_subtitle(str(value))
+    r.set_subtitle_selectable(True)
+    return r
+
+
+def button(label, cb, css=None):
+    b = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+    if css:
+        b.add_css_class(css)
+    b.connect("clicked", lambda *_: cb())
+    return b
+
+
+def opt_switch(title, sub, key):
+    return switch(title, sub, lambda: getopt(key), lambda v: ST.set_hypr(key, v))
+
+
+def opt_spin(title, sub, key, lo, hi, step=1, digits=0):
+    return spin(title, sub, lo, hi, step, lambda: getopt(key), lambda v: ST.set_hypr(key, v), digits)
+
+
+# ───────────────────────── сторінки ─────────────────────────
+class Page(Adw.PreferencesPage):
+    title = ""
+    icon = ""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.build()
+
+    def build(self):
+        pass
+
+    def refresh(self):
+        """перебудувати вміст (для сторінок зі станом системи)"""
+        for g in list(self._groups()):
+            self.remove(g)
+        self.build()
+
+    def _groups(self):
+        # Adw.PreferencesPage не дає прямого списку груп — збираємо самі
+        return getattr(self, "_g", [])
+
+    def add(self, g):
+        self.__dict__.setdefault("_g", []).append(g)
+        super().add(g)
+
+    def remove(self, g):
+        self._g.remove(g)
+        super().remove(g)
+
+    def toast(self, text):
+        self.win.toast(text)
+
+
+# ── Мережа ──
+class NetworkPage(Page):
+    title, icon = "Wi‑Fi", "network-wireless-symbolic"
+
+    def build(self):
+        on = run(["nmcli", "radio", "wifi"]) == "enabled"
+        g = group()
+        g.add(switch("Wi‑Fi", None, lambda: on, self.toggle))
+        self.add(g)
+        self.nets = group("Доступні мережі")
+        spinner = Adw.Spinner() if hasattr(Adw, "Spinner") else Gtk.Spinner(spinning=True)
+        self.nets.set_header_suffix(button("Оновити", self.scan, "flat"))
+        self.placeholder = Adw.ActionRow(title="Пошук мереж…")
+        self.placeholder.add_prefix(spinner)
+        self.nets.add(self.placeholder)
+        self.add(self.nets)
+        g2 = group()
+        g2.add(action("Додаткові параметри мережі", "VPN, проксі, дротова мережа",
+                      lambda: spawn([f"{SC}/settings.sh", "network"]), "adw-external-link-symbolic"))
+        g2.add(action("Редактор з'єднань", None, lambda: spawn(["nm-connection-editor"]), "adw-external-link-symbolic"))
+        self.add(g2)
+        if on:
+            self.scan()
+        else:
+            self.placeholder.set_title("Wi‑Fi вимкнено")
+
+    def toggle(self, v):
+        run(["nmcli", "radio", "wifi", "on" if v else "off"])
+        GLib.timeout_add(1500, lambda: (self.refresh(), False)[1])
+
+    def scan(self):
+        def work():
+            out = run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "auto"])
+            known = set(run(["nmcli", "-t", "-f", "NAME", "con", "show"]).splitlines())
+            seen, nets = set(), []
+            for line in out.splitlines():
+                p = re.split(r"(?<!\\):", line)
+                if len(p) < 4 or not p[1] or p[1] in seen:
+                    continue
+                seen.add(p[1])
+                nets.append((p[0] == "*", p[1].replace("\\:", ":"), int(p[2] or 0), p[3], p[1] in known))
+            return sorted(nets, key=lambda n: (not n[0], -n[2]))
+        bg(work, self.show_nets)
+
+    def show_nets(self, nets):
+        for r in getattr(self, "_rows", []):
+            self.nets.remove(r)
+        self._rows = []
+        if self.placeholder.get_parent():
+            self.nets.remove(self.placeholder)
+        for active, ssid, sig, sec, known in nets[:15]:
+            lvl = "excellent" if sig > 75 else "good" if sig > 50 else "ok" if sig > 25 else "weak"
+            r = Adw.ActionRow(title=GLib.markup_escape_text(ssid), activatable=not active)
+            r.add_prefix(Gtk.Image.new_from_icon_name(f"network-wireless-signal-{lvl}-symbolic"))
+            sub = []
+            if active: sub.append("Підключено")
+            elif known: sub.append("Збережена")
+            if sec and sec != "--": r.add_suffix(Gtk.Image.new_from_icon_name("system-lock-screen-symbolic"))
+            if sub: r.set_subtitle(" · ".join(sub))
+            if active:
+                r.add_suffix(button("Відключити", lambda s=ssid: self.disconnect(s), "flat"))
+            r.connect("activated", lambda _r, s=ssid, k=known, sc=sec: self.connect(s, k, sc))
+            self.nets.add(r); self._rows.append(r)
+
+    def disconnect(self, ssid):
+        run(["nmcli", "con", "down", "id", ssid]); self.scan()
+
+    def connect(self, ssid, known, sec):
+        if known or not sec or sec == "--":
+            self.toast(f"Підключення до {ssid}…")
+            bg(lambda: subprocess.run(["nmcli", "dev", "wifi", "connect", ssid], capture_output=True, text=True),
+               lambda r: (self.toast("Підключено" if r.returncode == 0 else "Не вдалося підключитися"), self.scan()))
+            return
+        d = Adw.AlertDialog(heading=f"Пароль для «{ssid}»")
+        e = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True)
+        d.set_extra_child(e)
+        d.add_response("cancel", "Скасувати"); d.add_response("ok", "Підключитися")
+        d.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED); d.set_default_response("ok")
+
+        def resp(_d, rid):
+            if rid != "ok": return
+            pw = e.get_text()
+            self.toast(f"Підключення до {ssid}…")
+            bg(lambda: subprocess.run(["nmcli", "dev", "wifi", "connect", ssid, "password", pw], capture_output=True, text=True),
+               lambda r: (self.toast("Підключено" if r.returncode == 0 else "Невірний пароль або помилка"), self.scan()))
+        d.connect("response", resp)
+        d.present(self.win)
+
+
+# ── Bluetooth ──
+class BluetoothPage(Page):
+    title, icon = "Bluetooth", "bluetooth-active-symbolic"
+
+    def build(self):
+        on = "Powered: yes" in run(["bluetoothctl", "show"])
+        g = group()
+        g.add(switch("Bluetooth", None, lambda: on, self.toggle))
+        self.add(g)
+        devs = group("Пристрої")
+        devs.set_header_suffix(button("Оновити", self.refresh, "flat"))
+        paired = []
+        for line in run(["bluetoothctl", "devices", "Paired"]).splitlines():
+            p = line.split(" ", 2)
+            if len(p) == 3:
+                paired.append((p[1], p[2]))
+        if not paired:
+            devs.add(Adw.ActionRow(title="Немає спарених пристроїв"))
+        for mac, name in paired:
+            inf = run(["bluetoothctl", "info", mac])
+            con = "Connected: yes" in inf
+            icon = re.search(r"Icon: (\S+)", inf)
+            bat = re.search(r"Battery Percentage: \S+ \((\d+)\)", inf)
+            r = Adw.ActionRow(title=GLib.markup_escape_text(name))
+            r.add_prefix(Gtk.Image.new_from_icon_name((icon.group(1) if icon else "bluetooth") + "-symbolic"))
+            sub = ["Підключено" if con else "Не підключено"]
+            if bat: sub.append(f"батарея {bat.group(1)}%")
+            r.set_subtitle(" · ".join(sub))
+            r.add_suffix(button("Відключити" if con else "Підключити",
+                                lambda m=mac, c=con: self.conn(m, c), None if con else "suggested-action"))
+            devs.add(r)
+        self.add(devs)
+        g2 = group()
+        g2.add(action("Додати новий пристрій", "Пошук і спарювання (Blueman)", lambda: spawn(["blueman-manager"]),
+                      "adw-external-link-symbolic"))
+        self.add(g2)
+
+    def toggle(self, v):
+        run(["bluetoothctl", "power", "on" if v else "off"])
+        GLib.timeout_add(800, lambda: (self.refresh(), False)[1])
+
+    def conn(self, mac, connected):
+        self.toast("Відключення…" if connected else "Підключення…")
+        bg(lambda: run(["bluetoothctl", "disconnect" if connected else "connect", mac]), lambda _: self.refresh())
+
+
+# ── Звук ──
+def wp_nodes(section):
+    out, sec, res = run(["wpctl", "status"]), None, []
+    in_audio = False
+    for line in out.splitlines():
+        s = line.strip("│ ├└─").strip()
+        if line.startswith("Audio"): in_audio = True; continue
+        if line.startswith("Video"): in_audio = False
+        if not in_audio: continue
+        if s.endswith(":"): sec = s[:-1]; continue
+        if sec == section:
+            m = re.match(r"(\*)?\s*(\d+)\.\s+(.+?)(?:\s+\[vol:.*\])?$", s)
+            if m: res.append((m.group(2), m.group(3).strip(), bool(m.group(1))))
+    return res
+
+
+def wp_vol(dev):
+    m = re.search(r"Volume: ([\d.]+)( \[MUTED\])?", run(["wpctl", "get-volume", dev]))
+    return (float(m.group(1)) * 100, bool(m.group(2))) if m else (0, False)
+
+
+class SoundPage(Page):
+    title, icon = "Звук", "audio-speakers-symbolic"
+
+    def build(self):
+        for kind, sec, dev, icon in (("Вихід", "Sinks", "@DEFAULT_AUDIO_SINK@", "audio-volume-high-symbolic"),
+                                     ("Вхід", "Sources", "@DEFAULT_AUDIO_SOURCE@", "audio-input-microphone-symbolic")):
+            g = group(kind)
+            nodes = wp_nodes(sec)
+            if nodes:
+                g.add(combo("Пристрій", None, [(n[1], n[0]) for n in nodes],
+                            lambda n=nodes: next((x[0] for x in n if x[2]), None),
+                            lambda v: (run(["wpctl", "set-default", v]), GLib.timeout_add(400, lambda: (self.refresh(), False)[1]))))
+            vol, muted = wp_vol(dev)
+            g.add(slider("Гучність", 0, 150 if kind == "Вихід" else 100, 1, lambda v=vol: v,
+                         lambda v, d=dev: run(["wpctl", "set-volume", d, f"{v/100:.2f}"]), icon, lambda v: f"{int(v)}%"))
+            g.add(switch("Вимкнути звук" if kind == "Вихід" else "Вимкнути мікрофон", None, lambda m=muted: m,
+                         lambda v, d=dev: run(["wpctl", "set-mute", d, "1" if v else "0"])))
+            self.add(g)
+        g = group()
+        g.add(action("Мікшер гучності", "Окремі програми, профілі пристроїв (pavucontrol)",
+                     lambda: spawn(["pavucontrol"]), "adw-external-link-symbolic"))
+        self.add(g)
+
+
+# ── Вигляд ──
+class AppearancePage(Page):
+    title, icon = "Вигляд", "applications-graphics-symbolic"
+
+    def build(self):
+        g = group("Шпалери", "Колірна тема Material You генерується з вибраних шпалер")
+        cur = ""
+        try:
+            cur = re.search(r"path\s*=\s*(.+)", open(f"{HY}/hyprpaper.conf").read()).group(1).strip()
+        except Exception:
+            pass
+        fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, min_children_per_line=2,
+                         column_spacing=10, row_spacing=10, homogeneous=True)
+        files = sorted(f for f in os.listdir(WALLS) if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))) \
+            if os.path.isdir(WALLS) else []
+        for f in files:
+            path = f"{WALLS}/{f}"
+            pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+            pic.set_size_request(150, 94)
+            fr = Gtk.Button(child=pic, tooltip_text=f)
+            fr.add_css_class("wall")
+            if os.path.realpath(path) == os.path.realpath(cur) if cur else False:
+                fr.add_css_class("current")
+            fr.connect("clicked", lambda _b, p=path: self.set_wall(p))
+            fb.append(fr)
+            bg(lambda p=path: GdkPixbuf.Pixbuf.new_from_file_at_scale(p, 300, 188, True),
+               lambda pb, pic=pic: pic.set_pixbuf(pb) if pb else None)
+        if not files:
+            g.add(Adw.ActionRow(title=f"Немає зображень у {WALLS}"))
+        else:
+            g.add(fb)
+        g.set_header_suffix(button("Відкрити теку", lambda: spawn(["xdg-open", WALLS]), "flat"))
+        self.add(g)
+
+        g = group("Вікна")
+        g.add(opt_spin("Відступ між вікнами", None, "general:gaps_in", 0, 40))
+        g.add(opt_spin("Відступ від країв екрана", None, "general:gaps_out", 0, 60))
+        g.add(opt_spin("Товщина рамки", None, "general:border_size", 0, 8))
+        g.add(opt_spin("Заокруглення кутів", None, "decoration:rounding", 0, 40))
+        g.add(spin("Прозорість неактивних вікон", "1.0 — непрозорі", 0.5, 1.0, 0.02,
+                   lambda: getopt("decoration:inactive_opacity"), lambda v: ST.set_hypr("decoration:inactive_opacity", v), 2))
+        g.add(opt_switch("Притіняти неактивні вікна", None, "decoration:dim_inactive"))
+        self.add(g)
+
+        g = group("Ефекти")
+        g.add(opt_switch("Анімації", None, "animations:enabled"))
+        g.add(opt_switch("Розмиття під панелями й прозорими вікнами", "Вимкни, щоб зекономити батарею", "decoration:blur:enabled"))
+        g.add(opt_spin("Сила розмиття", None, "decoration:blur:size", 1, 20))
+        g.add(opt_spin("Проходи розмиття", "Більше — плавніше, але важче для відеокарти", "decoration:blur:passes", 1, 6))
+        g.add(opt_switch("Тіні", None, "decoration:shadow:enabled"))
+        self.add(g)
+
+        g = group()
+        g.add(action("Скинути вигляд до типового", None, lambda: (ST.reset("general:", "decoration:", "animations:"), self.refresh(), self.toast("Вигляд скинуто")), "edit-undo-symbolic"))
+        self.add(g)
+
+    def set_wall(self, path):
+        self.toast("Генерую тему…")
+        bg(lambda: subprocess.run([f"{SC}/matyou.py", path], capture_output=True),
+           lambda r: (self.win.load_theme(), self.refresh(),
+                      self.toast("Тема оновлена" if r.returncode == 0 else "Помилка генерації теми")))
+
+
+# ── Екран ──
+class DisplayPage(Page):
+    title, icon = "Екран", "video-display-symbolic"
+
+    def build(self):
+        try:
+            mons = json.loads(run(["hyprctl", "monitors", "-j"]))
+        except Exception:
+            mons = []
+        for m in mons:
+            g = group(f"{m['name']} — {m.get('make', '')} {m.get('model', '')}".strip())
+            modes = list(dict.fromkeys(m.get("availableModes", [])))
+            curmode = f"{m['width']}x{m['height']}@{m['refreshRate']:.2f}Hz"
+            if curmode not in modes: modes.insert(0, curmode)
+            g.add(combo("Роздільність і частота", None, [(x.replace("@", "  ·  ").replace("Hz", " Гц"), x) for x in modes],
+                        lambda c=curmode: c, lambda v, mm=m: self.set_mon(mm, mode=v.replace("Hz", ""))))
+            scales = [1.0, 1.25, 1.5, 1.75, 2.0]
+            cs = round(m["scale"], 2)
+            if cs not in scales: scales.append(cs); scales.sort()
+            g.add(combo("Масштаб", None, [(f"{int(s*100)} %", s) for s in scales], lambda c=cs: c,
+                        lambda v, mm=m: self.set_mon(mm, scale=v)))
+            self.add(g)
+
+        g = group("Яскравість і колір")
+        try:
+            cur, mx = int(run(["brightnessctl", "g"])), int(run(["brightnessctl", "m"]))
+            g.add(slider("Яскравість", 1, 100, 1, lambda: cur * 100 / mx,
+                         lambda v: run(["brightnessctl", "-q", "set", f"{int(v)}%"]), "display-brightness-symbolic",
+                         lambda v: f"{int(v)}%"))
+        except ValueError:
+            pass
+        g.add(switch("Нічне світло", "Тепліші кольори ввечері", lambda: run([f"{SC}/nightlight.sh", "active"]) == "true",
+                     lambda v: run([f"{SC}/nightlight.sh", "on" if v else "off"])))
+        self.add(g)
+
+    def set_mon(self, m, mode=None, scale=None):
+        old = dict(output=m["name"], mode=f"{m['width']}x{m['height']}@{m['refreshRate']:.2f}",
+                   position=f"{m['x']}x{m['y']}", scale=m["scale"])
+        new = dict(old)
+        if mode: new["mode"] = mode
+        if scale: new["scale"] = scale
+        hypr_eval(f"hl.monitor({lua(new)})")
+        left = {"n": 15}
+        d = Adw.AlertDialog(heading="Залишити ці параметри екрана?",
+                            body="Повернення до попередніх через 15 с")
+        d.add_response("revert", "Повернути"); d.add_response("keep", "Залишити")
+        d.set_response_appearance("keep", Adw.ResponseAppearance.SUGGESTED)
+        d.set_close_response("revert")
+
+        def tick():
+            left["n"] -= 1
+            if left["n"] <= 0:
+                d.close(); return False
+            d.set_body(f"Повернення до попередніх через {left['n']} с")
+            return True
+        tid = GLib.timeout_add(1000, tick)
+
+        def resp(_d, rid):
+            GLib.source_remove(tid) if left["n"] > 0 else None
+            if rid == "keep":
+                ST.d["monitors"][m["name"]] = {k: v for k, v in new.items() if k != "output"}
+                ST.save()
+            else:
+                hypr_eval(f"hl.monitor({lua(old)})")
+            GLib.timeout_add(500, lambda: (self.refresh(), False)[1])
+        d.connect("response", resp)
+        d.present(self.win)
+
+
+# ── Клавіатура ──
+LAYOUTS = [("Англійська (США)", "us"), ("Українська", "ua"), ("Англійська (Британія)", "gb"), ("Польська", "pl"),
+           ("Німецька", "de"), ("Французька", "fr"), ("Іспанська", "es"), ("Чеська", "cz"), ("Італійська", "it"),
+           ("Португальська", "pt"), ("Японська", "jp"), ("Російська", "ru")]
+SWITCH_KEYS = [("Caps Lock", "grp:caps_toggle"), ("Alt + Shift", "grp:alt_shift_toggle"),
+               ("Win + Пробіл", "grp:win_space_toggle"), ("Ctrl + Shift", "grp:ctrl_shift_toggle"),
+               ("Правий Alt", "grp:toggle")]
+
+
+class KeyboardPage(Page):
+    title, icon = "Клавіатура", "input-keyboard-symbolic"
+
+    def build(self):
+        layouts = [x for x in (getopt("input:kb_layout") or "us").split(",") if x]
+        g = group("Розкладки", "Порядок: перша — типова")
+        names = dict((v, k) for k, v in LAYOUTS)
+        for i, lay in enumerate(layouts):
+            r = Adw.ActionRow(title=names.get(lay, lay), subtitle=lay)
+            if len(layouts) > 1:
+                b = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Прибрати")
+                b.add_css_class("flat")
+                b.connect("clicked", lambda _b, l=lay: self.set_layouts([x for x in layouts if x != l]))
+                r.add_suffix(b)
+            if i > 0:
+                up = Gtk.Button(icon_name="go-up-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Вище")
+                up.add_css_class("flat")
+                up.connect("clicked", lambda _b, i=i: self.move(layouts, i))
+                r.add_suffix(up)
+            g.add(r)
+        avail = [l for l in LAYOUTS if l[1] not in layouts]
+        if avail:
+            add = Adw.ComboRow(title="Додати розкладку", model=Gtk.StringList.new(["—"] + [a[0] for a in avail]))
+            add.connect("notify::selected", lambda w, _: self.set_layouts(layouts + [avail[w.get_selected() - 1][1]])
+                        if w.get_selected() > 0 else None)
+            g.add(add)
+        self.add(g)
+
+        opts = getopt("input:kb_options") or ""
+        cur = next((v for _, v in SWITCH_KEYS if v in opts), None)
+        g = group("Перемикання")
+        g.add(combo("Клавіша зміни мови", None, SWITCH_KEYS, lambda: cur, self.set_switch))
+        self.add(g)
+
+        g = group("Повтор клавіш")
+        g.add(opt_spin("Затримка перед повтором", "мс", "input:repeat_delay", 150, 1000, 25))
+        g.add(opt_spin("Швидкість повтору", "символів за секунду", "input:repeat_rate", 10, 80, 1))
+        self.add(g)
+
+        g = group()
+        g.add(action("Шпаргалка гарячих клавіш", "Win + /", lambda: spawn([f"{SC}/keybinds.sh"]), "adw-external-link-symbolic"))
+        self.add(g)
+
+    def move(self, layouts, i):
+        l = list(layouts); l[i - 1], l[i] = l[i], l[i - 1]; self.set_layouts(l)
+
+    def set_layouts(self, l):
+        ST.set_hypr("input:kb_layout", ",".join(l))
+        GLib.idle_add(lambda: (self.refresh(), False)[1])
+
+    def set_switch(self, key):
+        opts = [o for o in (getopt("input:kb_options") or "").split(",") if o and not o.startswith("grp:")]
+        opts.insert(0, key)
+        if key == "grp:caps_toggle" and "grp_led:caps" not in opts: opts.append("grp_led:caps")
+        if key != "grp:caps_toggle": opts = [o for o in opts if o != "grp_led:caps"]
+        ST.set_hypr("input:kb_options", ",".join(opts))
+
+
+# ── Миша й тачпад ──
+class MousePage(Page):
+    title, icon = "Миша й тачпад", "input-mouse-symbolic"
+
+    def build(self):
+        try:
+            mice = [m["name"] for m in json.loads(run(["hyprctl", "devices", "-j"]))["mice"]]
+        except Exception:
+            mice = []
+        known = set(ST.d["devices"]) | set(mice)
+        g = group("Чутливість", "Окремо для кожного пристрою (від −1 до 1)")
+        for name in sorted(known):
+            pretty = ("Тачпад" if "touchpad" in name else "Тачпад (режим миші)" if name.startswith("elan")
+                      else name.replace("-mouse", "").replace("-", " "))
+            if name not in mice: pretty += " (не підключено)"
+            sens = ST.d["devices"].get(name, 0.0)
+            r = slider(pretty, -1, 1, 0.05, lambda s=sens: s, lambda v, n=name: self.set_sens(n, v),
+                       "input-touchpad-symbolic" if "touchpad" in name else "input-mouse-symbolic", lambda v: f"{v:+.2f}")
+            g.add(r)
+        self.add(g)
+
+        g = group("Миша")
+        g.add(opt_switch("Природне прокручування", "Вміст рухається за пальцем", "input:natural_scroll"))
+        g.add(combo("Фокус за курсором", None, [("Вимкнено", 0), ("Завжди", 1), ("Лише клавіатура", 2)],
+                    lambda: getopt("input:follow_mouse"), lambda v: ST.set_hypr("input:follow_mouse", v)))
+        self.add(g)
+
+        g = group("Тачпад")
+        g.add(opt_switch("Природне прокручування", None, "input:touchpad:natural_scroll"))
+        g.add(opt_switch("Дотик — клік", None, "input:touchpad:tap_to_click"))
+        g.add(opt_switch("Вимикати під час набору", None, "input:touchpad:disable_while_typing"))
+        g.add(opt_switch("Клік двома пальцями — правий", None, "input:touchpad:clickfinger_behavior"))
+        g.add(spin("Швидкість прокручування", None, 0.1, 2.0, 0.05,
+                   lambda: getopt("input:touchpad:scroll_factor"), lambda v: ST.set_hypr("input:touchpad:scroll_factor", v), 2))
+        self.add(g)
+
+    def set_sens(self, name, v):
+        v = round(v, 2)
+        ST.d["devices"][name] = v; ST.save()
+        hypr_eval(f"hl.device({lua({'name': name, 'sensitivity': v})})")
+
+
+# ── Живлення ──
+IDLE_STEPS = [("Ніколи", 0), ("1 хв", 60), ("2 хв", 120), ("2.5 хв", 150), ("5 хв", 300), ("10 хв", 600),
+              ("15 хв", 900), ("20 хв", 1200), ("30 хв", 1800), ("1 год", 3600)]
+
+
+def read_idle():
+    d = {"dim": 0, "lock": 0, "off": 0, "suspend": 0}
+    try:
+        txt = open(IDLE).read()
+    except Exception:
+        return d
+    for block in re.findall(r"listener\s*\{(.*?)\}", txt, re.S):
+        t = re.search(r"timeout\s*=\s*(\d+)", block)
+        if not t: continue
+        t = int(t.group(1))
+        if "brightnessctl -s" in block: d["dim"] = t
+        elif "lock-session" in block: d["lock"] = t
+        elif "dpms" in block: d["off"] = t
+        elif "suspend" in block: d["suspend"] = t
+    return d
+
+
+def write_idle(d, suspend_on_ac):
+    L = ["# Простій — генерує програма «Налаштування» (розділ «Живлення»)", "general {",
+         "    lock_cmd = pidof hyprlock || hyprlock", "    before_sleep_cmd = loginctl lock-session",
+         "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'", "    inhibit_sleep = 3", "}"]
+    if d["dim"]:
+        L += ["listener {                       # притушити екран", f"    timeout = {d['dim']}",
+              "    on-timeout = brightnessctl -s set 10%", "    on-resume = brightnessctl -r", "}"]
+    if d["lock"]:
+        L += ["listener {                       # заблокувати", f"    timeout = {d['lock']}",
+              "    on-timeout = loginctl lock-session", "}"]
+    if d["off"]:
+        L += ["listener {                       # вимкнути екран", f"    timeout = {d['off']}",
+              "    on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'",
+              "    on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'", "}"]
+    if d["suspend"]:
+        cmd = "systemctl suspend" if suspend_on_ac else '[ "$(cat /sys/class/power_supply/ADP0/online)" = 0 ] && systemctl suspend'
+        L += ["listener {                       # сон", f"    timeout = {d['suspend']}", f"    on-timeout = {cmd}", "}"]
+    shutil.copy(IDLE, IDLE + ".bak") if os.path.exists(IDLE) and not os.path.exists(IDLE + ".bak") else None
+    open(IDLE, "w").write("\n".join(L) + "\n")
+    run("pkill -x hypridle; sleep 0.3", shell=True)
+    spawn(["hypridle"])
+
+
+GAME_AUTO_OFF = os.path.expanduser("~/.config/hypr/gamemode-auto.off")
+
+
+class PowerPage(Page):
+    title, icon = "Живлення", "battery-good-symbolic"
+
+    def build(self):
+        bat = run("upower -e | grep -m1 BAT", shell=True)
+        if bat:
+            inf = run(["upower", "-i", bat])
+            f = lambda k: (re.search(rf"{k}:\s+(.+)", inf) or [None, "—"])[1]
+            g = group("Батарея")
+            pct = f("percentage")
+            lvl = Gtk.LevelBar(min_value=0, max_value=100, valign=Gtk.Align.CENTER, hexpand=True)
+            try: lvl.set_value(float(pct.rstrip("%").replace(",", ".")))
+            except ValueError: pass
+            lvl.set_size_request(200, -1)
+            r = Adw.ActionRow(title=pct, subtitle={"charging": "Заряджається", "discharging": "Розряджається",
+                                                   "fully-charged": "Повністю заряджено"}.get(f("state"), f("state")))
+            r.add_suffix(lvl); g.add(r)
+            tt = f("time to empty") if "time to empty" in inf else f("time to full") if "time to full" in inf else None
+            if tt: g.add(info("Залишилось часу", tt))
+            g.add(info("Знос батареї", f("capacity")))
+            self.add(g)
+
+        g = group("Режим живлення")
+        cur = run(["powerprofilesctl", "get"])
+        g.add(combo("Режим", None, [("Енергозбереження", "power-saver"), ("Збалансований", "balanced"),
+                                    ("Продуктивність", "performance")], lambda: cur,
+                    lambda v: run([f"{SC}/power-profile.sh", "set", v])))
+        self.add(g)
+
+        idle = read_idle()
+        self.idle = idle
+        self.ac = "ADP0/online" not in (open(IDLE).read() if os.path.exists(IDLE) else "") and idle["suspend"] > 0
+        g = group("Простій", "Що робити, коли комп'ютером не користуються")
+        for key, title in (("dim", "Притушити екран"), ("lock", "Заблокувати"), ("off", "Вимкнути екран"),
+                           ("suspend", "Сон")):
+            opts = list(IDLE_STEPS)
+            if idle[key] not in [o[1] for o in opts]:
+                opts.append((f"{idle[key] // 60} хв {idle[key] % 60} с".replace(" 0 с", ""), idle[key]))
+            g.add(combo(title, None, opts, lambda k=key: idle[k], lambda v, k=key: self.set_idle(k, v)))
+        g.add(switch("Засинати й на зарядці", "Інакше сон лише від батареї", lambda: self.ac, self.set_ac))
+        self.add(g)
+
+        g = group("Ігровий режим", "Без анімацій і розмиття, «Продуктивність» і «Не турбувати» (Win+G)")
+        g.add(switch("Вмикати автоматично в іграх", "Steam, Minecraft, Sober — після виходу все повертається",
+                     lambda: not os.path.exists(GAME_AUTO_OFF), self.set_game_auto))
+        self.add(g)
+
+    def set_game_auto(self, v):
+        if v:
+            if os.path.exists(GAME_AUTO_OFF): os.remove(GAME_AUTO_OFF)
+        else:
+            open(GAME_AUTO_OFF, "w").close()
+
+    def set_idle(self, k, v):
+        self.idle[k] = v; write_idle(self.idle, self.ac); self.toast("Збережено")
+
+    def set_ac(self, v):
+        self.ac = v; write_idle(self.idle, v)
+
+
+# ── Панель (Waybar) ──
+STATUS_MODULES = [("custom/phone", "Телефон (KDE Connect)"), ("custom/gamepad", "Контролер"),
+                  ("custom/gamemode", "Ігровий режим"), ("custom/nightlight", "Нічне світло"),
+                  ("custom/power-profile", "Режим живлення"), ("network", "Wi‑Fi / мережа"),
+                  ("bluetooth", "Bluetooth"), ("pulseaudio", "Гучність"), ("backlight", "Яскравість"),
+                  ("battery", "Батарея")]
+OTHER_MODULES = [("modules-center", "mpris", "Плеєр (що грає)"), ("modules-left", "hyprland/window", "Назва вікна"),
+                 ("modules-right", "hyprland/language", "Розкладка"), ("modules-right", "tray", "Трей"),
+                 ("modules-right", "custom/notifications", "Кнопка сповіщень")]
+DEFAULT_POS = {"mpris": ("modules-center", 1), "hyprland/window": ("modules-left", 3),
+               "hyprland/language": ("modules-right", 1), "tray": ("modules-right", 3),
+               "custom/notifications": ("modules-right", 4)}
+
+
+class PanelPage(Page):
+    title, icon = "Панель", "view-app-grid-symbolic"
+
+    def load(self):
+        return json.load(open(WAYBAR))
+
+    def save(self, c):
+        if not os.path.exists(WAYBAR + ".orig"):
+            shutil.copy(WAYBAR, WAYBAR + ".orig")
+        json.dump(c, open(WAYBAR, "w"), ensure_ascii=False, indent=2)
+        run(["pkill", "-SIGUSR2", "-x", "waybar"])
+
+    def build(self):
+        c = self.load()
+        st = c.get("group/status", {}).get("modules", [])
+        g = group("Значки стану", "Що показувати в правому острівці")
+        for key, title in STATUS_MODULES:
+            if key in c or key in st:
+                g.add(switch(title, None, lambda k=key: k in st, lambda v, k=key: self.toggle_status(k, v)))
+        self.add(g)
+        g = group("Інші елементи")
+        for side, key, title in OTHER_MODULES:
+            g.add(switch(title, None, lambda k=key, s=side: k in c.get(s, []),
+                         lambda v, k=key, s=side: self.toggle_other(s, k, v)))
+        self.add(g)
+        g = group("Розміщення")
+        g.add(combo("Положення панелі", None, [("Згори", "top"), ("Знизу", "bottom")],
+                    lambda: c.get("position", "top"), self.set_pos))
+        g.add(spin("Висота", "пікселів", 28, 56, 2, lambda: c.get("height", 38), lambda v: self.set_key("height", v)))
+        self.add(g)
+        g = group()
+        g.add(action("Скинути панель до початкового стану", None, self.reset, "edit-undo-symbolic"))
+        self.add(g)
+
+    def toggle_status(self, key, on):
+        c = self.load(); st = c["group/status"]["modules"]
+        if on and key not in st:
+            order = [k for k, _ in STATUS_MODULES]
+            st.append(key); st.sort(key=lambda k: order.index(k) if k in order else 99)
+        elif not on and key in st:
+            st.remove(key)
+        self.save(c)
+
+    def toggle_other(self, side, key, on):
+        c = self.load(); arr = c.setdefault(side, [])
+        if on and key not in arr:
+            arr.insert(min(DEFAULT_POS.get(key, (side, len(arr)))[1], len(arr)), key)
+        elif not on and key in arr:
+            arr.remove(key)
+        self.save(c)
+
+    def set_pos(self, v):
+        c = self.load(); c["position"] = v
+        if v == "bottom": c["margin-top"], c["margin-bottom"] = 0, 8
+        else: c["margin-top"], c["margin-bottom"] = 8, 0
+        self.save(c)
+
+    def set_key(self, k, v):
+        c = self.load(); c[k] = v; self.save(c)
+
+    def reset(self):
+        if os.path.exists(WAYBAR + ".orig"):
+            shutil.copy(WAYBAR + ".orig", WAYBAR); run(["pkill", "-SIGUSR2", "-x", "waybar"])
+            self.refresh(); self.toast("Панель скинуто")
+        else:
+            self.toast("Панель ще не змінювалась")
+
+
+# ── Сповіщення ──
+class NotificationsPage(Page):
+    title, icon = "Сповіщення", "preferences-system-notifications-symbolic"
+
+    def build(self):
+        g = group()
+        g.add(switch("Не турбувати", "Сповіщення не спливають, але зберігаються в центрі",
+                     lambda: run(["swaync-client", "-D"]) == "true",
+                     lambda v: run(["swaync-client", "-dn" if v else "-df"])))
+        self.add(g)
+        try:
+            c = json.load(open(SWAYNC))
+        except Exception:
+            c = {}
+        g = group("Спливаючі сповіщення")
+        g.add(spin("Час показу", "секунд", 2, 30, 1, lambda: c.get("timeout", 6), lambda v: self.set("timeout", v)))
+        g.add(combo("Положення", None, [("Праворуч угорі", "right"), ("Ліворуч угорі", "left"), ("По центру", "center")],
+                    lambda: c.get("positionX", "right"), lambda v: self.set("positionX", v)))
+        self.add(g)
+        g = group()
+        g.add(action("Відкрити центр сповіщень", "Win + N", lambda: spawn(["swaync-client", "-t", "-sw"]),
+                     "adw-external-link-symbolic"))
+        g.add(action("Очистити всі сповіщення", None, lambda: (run(["swaync-client", "-C"]), self.toast("Очищено")),
+                     "edit-clear-all-symbolic"))
+        self.add(g)
+
+    def set(self, k, v):
+        c = json.load(open(SWAYNC)); c[k] = v
+        json.dump(c, open(SWAYNC, "w"), ensure_ascii=False, indent=2)
+        run(["swaync-client", "-R"])
+
+
+# ── Телефон ──
+class PhonePage(Page):
+    title, icon = "Телефон", "phone-symbolic"
+
+    def build(self):
+        if not shutil.which("kdeconnect-cli"):
+            g = group(); g.add(Adw.ActionRow(title="KDE Connect не встановлено", subtitle="sudo apt install kdeconnect"))
+            self.add(g); return
+        isp = lambda d: run(["busctl", "--user", "get-property", "org.kde.kdeconnect", f"/modules/kdeconnect/devices/{d}",
+                             "org.kde.kdeconnect.device", "isPaired"]) == "b true"
+        paired = [l for l in run(["kdeconnect-cli", "-l", "--id-name-only"]).splitlines() if isp(l.split(" ")[0])]
+        reach = set(run(["kdeconnect-cli", "-a", "--id-only"]).splitlines())
+        g = group("Пристрої")
+        g.set_header_suffix(button("Оновити", lambda: (run(["kdeconnect-cli", "--refresh"]), self.refresh()), "flat"))
+        if not paired:
+            g.add(Adw.ActionRow(title="Немає спарених телефонів",
+                                subtitle="Встанови KDE Connect на телефон і спаруй через «Відкрити KDE Connect»"))
+        for line in paired:
+            did, _, name = line.partition(" ")
+            on = did in reach
+            p = lambda path, iface, prop: run(["busctl", "--user", "get-property", "org.kde.kdeconnect",
+                                               f"/modules/kdeconnect/devices/{did}{path}",
+                                               f"org.kde.kdeconnect.device{iface}", prop]).partition(" ")[2]
+            sub = "У мережі" if on else "Не в мережі"
+            if on:
+                b = p("/battery", ".battery", "charge")
+                if b: sub += f" · батарея {b}%" + (" (заряджається)" if p("/battery", ".battery", "isCharging") == "true" else "")
+            r = Adw.ExpanderRow(title=GLib.markup_escape_text(name), subtitle=sub)
+            r.add_prefix(Gtk.Image.new_from_icon_name("phone-symbolic"))
+            if on:
+                for t, cb in (("Знайти телефон (дзвінок)", lambda d=did: run(["kdeconnect-cli", "-d", d, "--ring"])),
+                              ("Надіслати буфер обміну", lambda d=did: self.clip(d)),
+                              ("Надіслати файли", lambda d=did: self.files(d)),
+                              ("Повідомлення SMS", lambda: spawn(["kdeconnect-sms"]))):
+                    r.add_row(action(t, None, cb))
+            g.add(r)
+        self.add(g)
+        g = group()
+        g.add(action("Відкрити KDE Connect", "Спарювання, плагіни, дозволи", lambda: spawn(["kdeconnect-app"]),
+                     "adw-external-link-symbolic"))
+        self.add(g)
+
+    def clip(self, did):
+        t = run(["wl-paste", "--no-newline"])
+        if t: run(["kdeconnect-cli", "-d", did, "--share-text", t]); self.toast("Надіслано")
+        else: self.toast("Буфер обміну порожній")
+
+    def files(self, did):
+        dlg = Gtk.FileDialog(title="Надіслати на телефон")
+
+        def done(d, res):
+            try:
+                fl = d.open_multiple_finish(res)
+            except GLib.Error:
+                return
+            for i in range(fl.get_n_items()):
+                run(["kdeconnect-cli", "-d", did, "--share", fl.get_item(i).get_path()])
+            self.toast(f"Надіслано файлів: {fl.get_n_items()}")
+        dlg.open_multiple(self.win, None, done)
+
+
+# ── Автозапуск ──
+class StartupPage(Page):
+    title, icon = "Автозапуск", "system-run-symbolic"
+
+    def build(self):
+        g = group("Програми в треї при вході", "Запускаються згорнутими після входу в систему")
+        try:
+            lines = open(TRAY).read().splitlines()
+        except Exception:
+            lines = []
+        found = False
+        for i, line in enumerate(lines):
+            m = re.match(r'^(\s*)(--\s*)?(".*?"),\s*(?:--\s*(.*))?$', line)
+            if not m: continue
+            found = True
+            name = (m.group(4) or m.group(3)).strip()
+            g.add(switch(name, m.group(3).strip('"'), lambda e=not m.group(2): e, lambda v, i=i: self.toggle(i, v)))
+        if not found:
+            g.add(Adw.ActionRow(title="Список порожній"))
+        self.add(g)
+        g = group()
+        g.add(action("Редагувати список", "conf/tray-apps.lua", lambda: spawn(["xdg-open", TRAY]), "document-edit-symbolic"))
+        self.add(g)
+
+    def toggle(self, i, on):
+        lines = open(TRAY).read().splitlines()
+        m = re.match(r'^(\s*)(--\s*)?(.*)$', lines[i])
+        lines[i] = m.group(1) + ("" if on else "-- ") + m.group(3)
+        open(TRAY, "w").write("\n".join(lines) + "\n")
+        if on:
+            cmd = re.match(r'\s*"(.*?)"', m.group(3))
+            if cmd: spawn(cmd.group(1))
+        self.toast("Збережено")
+
+
+# ── Клавіші ──
+KEYNAMES = {"SUPER": "Win", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt", "Return": "Enter", "slash": "/",
+            "Escape": "Esc", "space": "Пробіл", "Tab": "Tab", "left": "←", "right": "→", "up": "↑", "down": "↓",
+            "Print": "PrtSc", "comma": ",", "period": ".", "minus": "−", "equal": "=", "grave": "`"}
+class KeysPage(Page):
+    title, icon = "Гарячі клавіші", "preferences-desktop-keyboard-shortcuts-symbolic"
+
+    def build(self):
+        cats = {}
+        try:
+            for m in re.finditer(r'\["(.+?)"\]\s*=\s*"(.+?)"', open(f"{HY}/conf/binds-desc.lua").read()):
+                key, desc = m.group(1), m.group(2).split("|")
+                show = desc[2] if len(desc) > 2 else " + ".join(KEYNAMES.get(k, k) for k in key.split(" + "))
+                cats.setdefault(desc[0], []).append((desc[1] if len(desc) > 1 else desc[0], show))
+        except Exception:
+            pass
+        for cat, items in cats.items():
+            g = group(cat)
+            for desc, keys in items:
+                r = Adw.ActionRow(title=GLib.markup_escape_text(desc))
+                box = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
+                for k in keys.split(" + "):
+                    l = Gtk.Label(label=k); l.add_css_class("keycap"); box.append(l)
+                r.add_suffix(box); g.add(r)
+            self.add(g)
+        g = group()
+        g.add(action("Редагувати клавіші", "conf/keybinds.lua", lambda: spawn(["xdg-open", f"{HY}/conf/keybinds.lua"]),
+                     "document-edit-symbolic"))
+        self.add(g)
+
+
+# ── Про систему ──
+class AboutPage(Page):
+    title, icon = "Про систему", "computer-symbolic"
+
+    def build(self):
+        osr = dict(re.findall(r'^(\w+)="?(.*?)"?$', open("/etc/os-release").read(), re.M))
+        cpu = (re.search(r"model name\s*:\s*(.+)", open("/proc/cpuinfo").read()) or [None, "?"])[1]
+        mem = int(re.search(r"MemTotal:\s+(\d+)", open("/proc/meminfo").read()).group(1)) / 1024 / 1024
+        gpu = [re.sub(r".*: ", "", l) for l in run("lspci | grep -E 'VGA|3D|Display'", shell=True).splitlines()]
+        du = shutil.disk_usage(H)
+        try: model = open("/sys/class/dmi/id/product_version").read().strip()
+        except Exception: model = ""
+        hv = run(["hyprctl", "version"]).split("\n")[0].split(" built")[0]
+        g = group()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6, margin_bottom=12)
+        img = Gtk.Image.new_from_icon_name("computer-symbolic"); img.set_pixel_size(72); img.add_css_class("hero")
+        t = Gtk.Label(label=socket.gethostname()); t.add_css_class("title-1")
+        st = Gtk.Label(label=model or osr.get("PRETTY_NAME", "")); st.add_css_class("dim-label")
+        for w in (img, t, st): box.append(w)
+        g.add(box)
+        self.add(g)
+        g = group("Система")
+        for t, v in (("Операційна система", osr.get("PRETTY_NAME", "Linux")), ("Робоче середовище", hv),
+                     ("Ядро", platform.release()), ("Процесор", cpu), ("Пам'ять", f"{mem:.1f} ГБ"),
+                     ("Графіка", ", ".join(gpu) or "?"),
+                     ("Диск (домашня тека)", f"{(du.total - du.free) / 1e9:.0f} з {du.total / 1e9:.0f} ГБ зайнято")):
+            g.add(info(t, v))
+        self.add(g)
+        g = group("Інше")
+        g.add(action("Більше налаштувань (GNOME)", "Користувачі, дата й час, принтери, програми типово…",
+                     lambda: spawn([f"{SC}/settings.sh"]), "adw-external-link-symbolic"))
+        g.add(action("Скинути всі зміни цієї програми", "Повертає конфіг Hyprland до вмісту файлів conf/*.lua",
+                     self.reset_all, "edit-undo-symbolic"))
+        self.add(g)
+
+    def reset_all(self):
+        d = Adw.AlertDialog(heading="Скинути всі налаштування?",
+                            body="Вигляд, введення, екрани й чутливість повернуться до значень із конфігу.")
+        d.add_response("cancel", "Скасувати"); d.add_response("reset", "Скинути")
+        d.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+        d.connect("response", lambda _d, r: (ST.reset(), self.toast("Скинуто")) if r == "reset" else None)
+        d.present(self.win)
+
+
+PAGES = [("Підключення", [NetworkPage, BluetoothPage, PhonePage]),
+         ("Пристрої", [SoundPage, DisplayPage, KeyboardPage, MousePage, PowerPage]),
+         ("Робочий стіл", [AppearancePage, PanelPage, NotificationsPage, StartupPage, KeysPage]),
+         ("", [AboutPage])]
+
+
+# ───────────────────────── вікно ─────────────────────────
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app, start=None):
+        super().__init__(application=app, title="Налаштування", default_width=980, default_height=700)
+        self.set_size_request(360, 400)
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.load_theme()
+
+        self.toasts = Adw.ToastOverlay()
+        split = Adw.NavigationSplitView(min_sidebar_width=230, max_sidebar_width=280)
+        self.split = split
+
+        # бічна панель
+        lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        lb.add_css_class("navigation-sidebar")
+        lb.set_header_func(self.header)
+        self.classes = []
+        for sec, classes in PAGES:
+            for cls in classes:
+                row = Gtk.ListBoxRow()
+                row.section = sec
+                box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=6)
+                box.append(Gtk.Image.new_from_icon_name(cls.icon))
+                box.append(Gtk.Label(label=cls.title, xalign=0))
+                row.set_child(box)
+                lb.append(row)
+                self.classes.append(cls)
+        sv = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=lb, vexpand=True)
+        stv = Adw.ToolbarView()
+        sh = Adw.HeaderBar()
+        sh.set_title_widget(Adw.WindowTitle(title="Налаштування"))
+        stv.add_top_bar(sh)
+        stv.set_content(sv)
+        split.set_sidebar(Adw.NavigationPage(title="Налаштування", child=stv))
+
+        # вміст
+        self.ctv = Adw.ToolbarView()
+        self.chead = Adw.HeaderBar()
+        self.ctitle = Adw.WindowTitle()
+        self.chead.set_title_widget(self.ctitle)
+        self.ctv.add_top_bar(self.chead)
+        self.content = Adw.NavigationPage(title="", child=self.ctv)
+        split.set_content(self.content)
+        self.pages = {}
+
+        self.toasts.set_child(split)
+        self.set_content(self.toasts)
+
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640sp"))
+        bp.add_setter(split, "collapsed", True)
+        self.add_breakpoint(bp)
+
+        lb.connect("row-selected", self.select)
+        self.lb = lb
+        self.goto(start)
+
+    def goto(self, name):
+        names = [c.__name__.lower().replace("page", "") for c in self.classes]
+        self.lb.select_row(self.lb.get_row_at_index(names.index(name) if name in names else 0))
+
+    def header(self, row, before):
+        if before is None or before.section != row.section:
+            if before is not None:
+                row.set_header(Gtk.Separator(margin_top=6, margin_bottom=6))
+                return
+        row.set_header(None)
+
+    def select(self, lb, row):
+        if not row: return
+        cls = self.classes[row.get_index()]
+        if cls not in self.pages:
+            self.pages[cls] = cls(self)
+        else:
+            self.pages[cls].refresh() if cls in (NetworkPage, BluetoothPage, SoundPage, PhonePage, PowerPage,
+                                                 DisplayPage, NotificationsPage) else None
+        self.ctv.set_content(self.pages[cls])
+        self.ctitle.set_title(cls.title)
+        self.content.set_title(cls.title)
+        self.split.set_show_content(True)
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=2))
+
+    def load_theme(self):
+        """Кольори Material You з теми Waybar → змінні libadwaita."""
+        try:
+            pal = open(f"{H}/.config/waybar/colors.css").read()
+        except Exception:
+            pal = ""
+        css = pal + """
+@define-color accent_color @primary;
+@define-color accent_bg_color @primary;
+@define-color accent_fg_color @on_primary;
+@define-color window_bg_color @surface;
+@define-color window_fg_color @on_surface;
+@define-color view_bg_color @surface_container_low;
+@define-color view_fg_color @on_surface;
+@define-color headerbar_bg_color @surface;
+@define-color headerbar_fg_color @on_surface;
+@define-color sidebar_bg_color @surface_container_low;
+@define-color sidebar_fg_color @on_surface;
+@define-color secondary_sidebar_bg_color @surface_container_low;
+@define-color card_bg_color @surface_container;
+@define-color card_fg_color @on_surface;
+@define-color dialog_bg_color @surface_container_high;
+@define-color dialog_fg_color @on_surface;
+@define-color popover_bg_color @surface_container_high;
+@define-color popover_fg_color @on_surface;
+@define-color destructive_bg_color @error;
+@define-color destructive_fg_color @on_error;
+@define-color destructive_color @error;
+@define-color success_color @tertiary;
+@define-color warning_color @tertiary;
+@define-color error_color @error;
+:root {
+  --accent-color: @primary; --accent-bg-color: @primary; --accent-fg-color: @on_primary;
+  --window-bg-color: @surface; --window-fg-color: @on_surface;
+  --view-bg-color: @surface_container_low; --view-fg-color: @on_surface;
+  --headerbar-bg-color: @surface; --headerbar-fg-color: @on_surface;
+  --sidebar-bg-color: @surface_container_low; --sidebar-fg-color: @on_surface;
+  --card-bg-color: @surface_container; --card-fg-color: @on_surface;
+  --dialog-bg-color: @surface_container_high; --dialog-fg-color: @on_surface;
+  --popover-bg-color: @surface_container_high; --popover-fg-color: @on_surface;
+  --destructive-bg-color: @error; --destructive-fg-color: @on_error; --destructive-color: @error;
+}
+* { font-family: "Roboto", sans-serif; }
+.navigation-sidebar row { border-radius: 999px; margin: 1px 6px; }
+.navigation-sidebar row:selected { background: @secondary_container; color: @on_secondary_container; }
+.boxed-list, list.boxed-list, preferencesgroup .card { border-radius: 16px; }
+button.wall { padding: 0; border-radius: 12px; border: 3px solid transparent; background: none; }
+button.wall:hover { border-color: alpha(@primary, .5); }
+button.wall.current { border-color: @primary; }
+button.wall picture { border-radius: 9px; }
+.keycap { background: @surface_container_highest; color: @on_surface; border-radius: 8px; padding: 2px 8px;
+          font-size: 12px; font-weight: 700; border-bottom: 2px solid @outline_variant; }
+scale highlight { background: @primary; }
+switch:checked { background: @primary; }
+switch:checked slider { background: @on_primary; }
+levelbar block.filled { background: @primary; border-radius: 999px; }
+levelbar block { border-radius: 999px; }
+image.hero { color: @primary; }
+"""
+        self.css.load_from_string(css)
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+
+    def do_command_line(self, cl):
+        args = cl.get_arguments()[1:]
+        start = args[0] if args else None
+        win = self.props.active_window
+        if not win:
+            Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+            win = Window(self, start)
+        elif start:
+            win.goto(start)
+        win.present()
+        return 0
+
+
+if __name__ == "__main__":
+    import sys
+    App().run(sys.argv)

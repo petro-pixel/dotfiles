@@ -6,6 +6,7 @@ hl.window_rule({ name = "no-maximize", match = { class = ".*" }, suppress_event 
 local floaters = {
     "^(pavucontrol)$", "^(org.pulseaudio.pavucontrol)$", "^(nm-connection-editor)$",
     "^(blueman-manager)$", "^(org.gnome.Calculator)$", "^(xdg-desktop-portal-gtk)$",
+    "^(org.kde.kdeconnect.app)$", "^(org.kde.kdeconnect.sms)$", "^(org.kde.kdeconnect.daemon)$", "^(zenity)$",
 }
 for i, c in ipairs(floaters) do
     hl.window_rule({ name = "float-" .. i, match = { class = c },
@@ -18,6 +19,7 @@ local float_titles = {
 for i, t in ipairs(float_titles) do
     hl.window_rule({ name = "float-title-" .. i, match = { title = t }, float = true, center = true })
 end
+
 
 -- Картинка в картинці: в куток, поверх усього
 hl.window_rule({ name = "pip", match = { title = "^([Pp]icture[-\\s]?[Ii]n[-\\s]?[Pp]icture)(.*)$" },
@@ -70,3 +72,7 @@ hl.layer_rule({ name = "blur-swaync-cc",    match = { namespace = "swaync-contro
 hl.layer_rule({ name = "blur-swaync-notif", match = { namespace = "swaync-notification-window" },  blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ name = "anim-swaync-cc",    match = { namespace = "swaync-control-center" },       animation = "slide right" })
 hl.layer_rule({ name = "blur-wlogout", match = { namespace = "logout_dialog" }, blur = true })
+
+-- Програма «Налаштування» — плаваюче вікно по центру
+hl.window_rule({ name = "hyprsettings", match = { class = "^(ua.pixel.HyprSettings)$" },
+    float = true, center = true, size = { 980, 700 } })

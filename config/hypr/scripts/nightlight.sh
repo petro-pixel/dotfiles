@@ -17,8 +17,7 @@ ensure_daemon() {
 }
 
 osd() {
-  notify-send -a osd -u low -t 1500 -h string:x-canonical-private-synchronous:osd \
-    -i night-light-symbolic "$1" 2>/dev/null
+  "$HOME/.config/hypr/scripts/osd.sh" "$1" night-light-symbolic 2>/dev/null
 }
 refresh() { pkill -RTMIN+10 -x waybar 2>/dev/null; }
 

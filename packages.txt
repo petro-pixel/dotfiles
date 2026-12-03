@@ -6,3 +6,10 @@ brightnessctl playerctl pavucontrol blueman network-manager-gnome udiskie
 qt6ct fonts-roboto imagemagick libnotify-bin python3
 fastfetch neovim ripgrep fd-find fzf lazygit nodejs npm cmake
 gamemode mangohud jstest-gtk dualsensectl
+kdeconnect
+zenity
+python3-gi
+gir1.2-adw-1
+tesseract-ocr
+tesseract-ocr-ukr
+swayosd

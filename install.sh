@@ -34,6 +34,9 @@ c "Копіюю конфіги в $CFG…"
   chmod --reference="$src" "$dst"
 done
 
+# Порожній файл для програми «Налаштування» (hyprland.lua підключає його останнім)
+[ -f "$CFG/hypr/conf/user.lua" ] || echo "-- зміни з програми «Налаштування» (Win+I)" > "$CFG/hypr/conf/user.lua"
+
 # Тема Material You зі шпалер
 WP_DIR="$HOME/Зображення/Шпалери"; mkdir -p "$WP_DIR" "$HOME/Зображення/Скріншоти"
 WP=$(find "$WP_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.webp' \) | head -1)

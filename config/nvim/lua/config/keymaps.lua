@@ -47,3 +47,7 @@ map("i", "jk", "<esc>", { desc = "Вийти з режиму вставки" })
 map("i", "ол", "<esc>", { desc = "Вийти з режиму вставки (укр. розкладка)" })
 
 pcall(function() require("which-key").add({ { "<leader>r", group = "Запуск / збірка", icon = "󰐊" } }) end)
+
+-- Керування завданнями (Overseer): <leader>ow — список, <leader>oo — вибрати й запустити
+-- Git: <leader>gg lazygit, <leader>gb blame, <leader>gh* hunks (gitsigns) — з LazyVim
+require("config.mouse")

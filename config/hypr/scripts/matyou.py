@@ -160,11 +160,17 @@ background-color=#{P['error_container']}
 text-color=#{P['on_error_container']}
 border-color=#{P['error']}
 default-timeout=0
+
+[mode=do-not-disturb]
+invisible=1
 """)
     write(C("hypr", "hyprpaper.conf"), f"# {hdr}\nsplash = false\nipc = true\n\nwallpaper {{\n    monitor =\n    path = {wp}\n    fit_mode = cover\n}}\n")
 
     qt = os.path.join(HOME, ".config/hypr/scripts/matyou-qt.py")
     if os.path.exists(qt): subprocess.run([sys.executable, qt], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    ff = os.path.join(HOME, ".config/hypr/scripts/matyou-fastfetch.py")
+    if os.path.exists(ff): subprocess.run([sys.executable, ff])
 
     # застосувати наживо (тихо, якщо щось не запущено)
     q = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -174,6 +180,9 @@ default-timeout=0
     subprocess.run(["pkill", "-SIGUSR2", "-x", "waybar"], **q)
     if shutil.which("swaync-client"): subprocess.run(["swaync-client", "-rs"], **q)
     if shutil.which("makoctl"): subprocess.run(["makoctl", "reload"], **q)
+    # swayosd бере кольори з waybar/colors.css лише під час запуску — перезапустити
+    if subprocess.run(["pkill", "-x", "swayosd-server"], **q).returncode == 0:
+        subprocess.Popen(["swayosd-server"], start_new_session=True, **q)
     print(f"seed hue {h:.0f}°, chroma {pc:.3f}, primary #{P['primary']}")
 
 if __name__ == "__main__":

@@ -5,11 +5,14 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("command -v swaync >/dev/null && swaync || mako")   -- сповіщення + швидкі налаштування
     hl.exec_cmd("command -v blueman-applet >/dev/null && blueman-applet")
     hl.exec_cmd("wl-paste --watch cliphist store")
+    hl.exec_cmd("command -v swayosd-server >/dev/null && swayosd-server")  -- OSD гучності/яскравості (scripts/osd.sh)
     hl.exec_cmd("hyprpaper")                                -- шпалери (шлях задає matyou.py)
     hl.exec_cmd("hypridle")                                 -- простій / блокування
     hl.exec_cmd("$HOME/.config/hypr/scripts/gamepad-daemon.py")          -- геймпад: сповіщення + екран не гасне в грі
+    hl.exec_cmd("$HOME/.config/hypr/scripts/gamemode-auto.py")           -- ігровий режим сам вмикається в іграх
     hl.exec_cmd("$HOME/.config/hypr/scripts/battery-monitor.sh")         -- попередження про батарею
     hl.exec_cmd("command -v udiskie >/dev/null && udiskie --automount --notify --no-tray")  -- флешки
     hl.exec_cmd("sleep 2; [ -x $HOME/.config/hypr/scripts/nightlight.sh ] && $HOME/.config/hypr/scripts/nightlight.sh auto")
+    hl.exec_cmd("command -v kdeconnect-cli >/dev/null && kdeconnect-cli --refresh")  -- KDE Connect: запустити демон, щоб телефон бачив ПК
     hl.exec_cmd("hyprctl setcursor Adwaita 24")
 end)
