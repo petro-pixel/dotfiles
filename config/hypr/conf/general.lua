@@ -97,4 +97,6 @@ hl.device({ name = "r1mouse1-mouse",                 sensitivity = -0.6 })   -- 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })   -- 3 пальці ←→: робочі столи
 hl.gesture({ fingers = 3, direction = "up",   action = function() hl.dispatch(hl.dsp.workspace.toggle_special("magic")) end })
 hl.gesture({ fingers = 4, direction = "pinch", action = "fullscreen" })
-hl.gesture({ fingers = 4, direction = "up", action = function() hl.exec_cmd("$HOME/.config/hypr/scripts/windows.sh") end })   -- огляд вікон
+if not OVERVIEW then   -- з плагіном hyprtasking 4 пальці вгору = огляд робочих столів (conf/overview.lua)
+    hl.gesture({ fingers = 4, direction = "up", action = function() hl.exec_cmd("$HOME/.config/hypr/scripts/windows.sh") end })   -- огляд вікон
+end

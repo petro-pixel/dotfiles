@@ -65,7 +65,7 @@ for i = 1, 10 do
     b(mod .. " + SHIFT + " .. code,   hl.dsp.window.move({ workspace = i }))
     b(mod .. " + ALT + " .. code,     hl.dsp.window.move({ workspace = i, follow = false }))
 end
-b(mod .. " + Tab",        exec("$HOME/.config/hypr/scripts/windows.sh"))      -- огляд усіх вікон
+if not OVERVIEW then b(mod .. " + Tab", exec("$HOME/.config/hypr/scripts/windows.sh")) end  -- огляд вікон (з плагіном — conf/overview.lua)
 b(mod .. " + grave",      hl.dsp.focus({ workspace = "previous" }))          -- попередній робочий стіл (Win+`)
 b(mod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
 b(mod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))

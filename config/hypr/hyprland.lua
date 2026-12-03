@@ -3,6 +3,7 @@
 -- Довідка: https://wiki.hypr.land
 
 require("conf.colors")    -- палітра Material You
+require("conf.overview")  -- огляд робочих столів (лише з плагіном hyprtasking)
 require("conf.env")       -- змінні середовища
 require("conf.general")   -- монітор, введення, вигляд, жести
 require("conf.animations")-- анімації Material 3 (expressive)
