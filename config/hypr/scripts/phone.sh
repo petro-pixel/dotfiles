@@ -17,8 +17,8 @@ sig_icon()  { case "$1" in 0) echo 󰢿;; 1) echo 󰢼;; 2) echo 󰢽;; *) echo 
 
 # Екран телефона на ПК (scrcpy через adb): USB, або Wi‑Fi (adb connect IP:5555 — IP бере з KDE Connect).
 # Після першого підключення кабелем вмикаємо adb по Wi‑Fi (діє до перезавантаження телефона).
-mirror() {
-  command -v scrcpy >/dev/null || { note "scrcpy не встановлено" "sudo apt install scrcpy"; return; }
+adb_serial() { # телефон для scrcpy: кабель або Wi‑Fi (adb tcpip 5555)
+  command -v scrcpy >/dev/null || { note "scrcpy не встановлено" "sudo apt install scrcpy"; return 1; }
   adb start-server >/dev/null 2>&1
   serial=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
   if [ -z "$serial" ]; then
@@ -28,21 +28,55 @@ mirror() {
   fi
   if [ -z "$serial" ]; then
     note -i dialog-information "Підключи телефон кабелем" "Один раз: на телефоні увімкни «Параметри розробника → Налагодження по USB», під'єднай кабель і дозволь доступ. Далі працюватиме й по Wi‑Fi."
-    return
+    return 1
   fi
+}
+scrcpy_failed() {
+  adb devices | grep -q "unauthorized" && note "Дозволь налагодження на телефоні" "Підтверди запит «Дозволити налагодження по USB?» і спробуй ще раз" \
+    || note "Не вдалося підключитися до телефона" "${1:-Перевір, чи увімкнене налагодження по USB}"
+}
+
+mirror() {
+  adb_serial || return
   scrcpy -s "$serial" --window-title "Телефон" --stay-awake --no-audio-playback --max-size 1000 >/dev/null 2>&1 &
   sp=$!
   sleep 4
-  if ! kill -0 $sp 2>/dev/null; then
-    adb devices | grep -q "unauthorized" && note "Дозволь налагодження на телефоні" "Підтверди запит «Дозволити налагодження по USB?» і спробуй ще раз" \
-      || note "Не вдалося показати екран" "Перевір, чи увімкнене налагодження по USB"
-    return
-  fi
+  if ! kill -0 $sp 2>/dev/null; then scrcpy_failed; return; fi
   case "$serial" in *:*) ;; *) wait $sp; adb -s "$serial" tcpip 5555 >/dev/null 2>&1 ;; esac
+}
+
+# Телефон як вебкамера: scrcpy → віртуальна камера v4l2loopback («Камера телефона»)
+CAMPID="${XDG_RUNTIME_DIR:-/tmp}/phonecam.pid"
+cam_dev() {
+  for d in /sys/devices/virtual/video4linux/video*; do
+    [ -e "$d/name" ] && grep -q "Камера телефона\|Phone Camera\|Dummy video device" "$d/name" && { echo "/dev/$(basename "$d")"; return; }
+  done
+}
+webcam() {
+  if [ -f "$CAMPID" ] && kill -0 "$(cat "$CAMPID")" 2>/dev/null; then
+    kill "$(cat "$CAMPID")"; rm -f "$CAMPID"; note -i camera-web "Вебкамеру з телефона вимкнено"; return
+  fi
+  dev=$(cam_dev)
+  if [ -z "$dev" ]; then   # завантажити модуль віртуальної камери (запитає пароль)
+    pkexec /usr/sbin/modprobe v4l2loopback video_nr=10 card_label="Камера телефона" exclusive_caps=1 || {
+      note "Немає віртуальної камери" "Модуль v4l2loopback не завантажився"; return; }
+    sleep 1; dev=$(cam_dev)
+    [ -z "$dev" ] && { note "Немає віртуальної камери" "Не знайдено пристрій v4l2loopback"; return; }
+  fi
+  facing=$(printf '󰄀   Задня камера\n󰄄   Передня камера (селфі)' | fuzzel --dmenu --prompt '󰄀  ' --lines 2 --width 36) || return
+  case "$facing" in *Передня*) f=front ;; *) f=back ;; esac
+  adb_serial || return
+  scrcpy -s "$serial" --video-source=camera --camera-facing=$f --camera-ar=16:9 --max-size=1280 --camera-fps=30 \
+    --v4l2-sink="$dev" --no-window --no-audio --stay-awake >/dev/null 2>&1 &
+  echo $! > "$CAMPID"
+  sleep 4
+  if ! kill -0 "$(cat "$CAMPID")" 2>/dev/null; then rm -f "$CAMPID"; scrcpy_failed "Камера телефона не запустилася (потрібен Android 12+)"; return; fi
+  note -i camera-web "Телефон працює як вебкамера" "У Discord/Telegram оберіть камеру «Камера телефона». Вимкнути — у меню телефона."
 }
 
 case "$1" in
   mirror) mirror; exit 0 ;;
+  webcam) webcam; exit 0 ;;
   status)
     id=$(dev)
     if [ -z "$id" ]; then
@@ -97,7 +131,9 @@ case "$1" in
 
     items="󰂞   Знайти телефон\n󰈔   Надіслати файли\n󰅍   Надіслати буфер обміну"
     [ "$nn" -gt 0 ] && items="$items\n󰂚   Сповіщення  ($nn)"
-    items="$items\n󰍹   Екран телефона на ПК\n󰍦   Повідомлення SMS\n󰄀   Фото з камери телефона\n󰒓   Відкрити KDE Connect"
+    cam='󰖠   Телефон як вебкамера'
+    [ -f "$CAMPID" ] && kill -0 "$(cat "$CAMPID")" 2>/dev/null && cam='󰖠   Вимкнути вебкамеру з телефона'
+    items="$items\n󰍹   Екран телефона на ПК\n$cam\n󱂬   Телефон як пульт\n󰍦   Повідомлення SMS\n󰄀   Фото з камери телефона\n󰒓   Відкрити KDE Connect"
     pick=$(printf "$items" | fuzzel --dmenu --prompt "$head" --lines $(printf "$items" | wc -l | awk '{print $1+1}') --width 48) || exit 0
     case "$pick" in
       *Знайти*)  kdeconnect-cli -d "$id" --ring ;;
@@ -119,6 +155,9 @@ case "$1" in
         done
         printf "$list" | fuzzel --dmenu --prompt "󰂚  Сповіщення телефону   " --lines 8 --width 60 >/dev/null ;;
       *Екран*)   mirror ;;
+      *вебкамер*) webcam ;;
+      *пульт*)
+        note -i phone "Телефон як пульт" "У KDE Connect на телефоні: «Запуск команд» — кнопки керування ПК (гучність, пауза, скріншот, кліп, блокування…), «Мультимедіа» — плеєр, «Слайди» — презентації." ;;
       *SMS*)     kdeconnect-sms & ;;
       *Фото*)
         dir="$(xdg-user-dir PICTURES)/Телефон"; mkdir -p "$dir"; f="$dir/$(date +%F_%H-%M-%S).jpg"

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Прозора заміна fuzzel: у режимі Quickshell `--dmenu` показує меню Quickshell (menu/Menu.qml),
+# інакше (або без --dmenu) запускає справжній /usr/bin/fuzzel. Скрипти не змінюються.
+# `pkill -x fuzzel` (повторне натискання) закриває й меню Quickshell.
+REAL=/usr/bin/fuzzel
+QS="$HOME/.local/bin/qs"
+case " $* " in *" --dmenu "*|*" -d "*) ;; *) exec "$REAL" "$@" ;; esac
+[ "$(cat "$HOME/.config/hypr/shell.conf" 2>/dev/null)" = quickshell ] || exec "$REAL" "$@"
+
+prompt="" ph="" lines=10 width=40 nth=0 acc=0 search="" index=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prompt=*) prompt=${1#*=} ;;           -p|--prompt) prompt=$2; shift ;;
+    --placeholder=*) ph=${1#*=} ;;          --placeholder) ph=$2; shift ;;
+    --lines=*) lines=${1#*=} ;;             -l|--lines) lines=$2; shift ;;
+    --width=*) width=${1#*=} ;;             -w|--width) width=$2; shift ;;
+    --with-nth=*) nth=${1#*=} ;;            --with-nth) nth=$2; shift ;;
+    --accept-nth=*) acc=${1#*=} ;;          --accept-nth) acc=$2; shift ;;
+    --search=*) search=${1#*=} ;;           --search) search=$2; shift ;;
+    --index) index=true ;;
+  esac
+  shift
+done
+
+RT="${XDG_RUNTIME_DIR:-/tmp}"; id="qmenu-$$"
+in="$RT/$id.in" out="$RT/$id.out"
+cat > "$in"
+cleanup() { rm -f "$in" "$out" "$out.done"; }
+trap '"$QS" ipc call menu close >/dev/null 2>&1; cleanup; exit 1' TERM INT HUP
+
+json=$(python3 -c 'import json,sys
+a=sys.argv[1:]
+print(json.dumps({"in":a[0],"out":a[1],"prompt":a[2],"placeholder":a[3],"lines":int(a[4] or 10),
+  "width":int(a[5] or 40),"withNth":int(a[6] or 0),"acceptNth":int(a[7] or 0),"search":a[8],"index":a[9]=="true"}))' \
+  "$in" "$out" "$prompt" "$ph" "$lines" "$width" "$nth" "$acc" "$search" "$index")
+
+if ! "$QS" ipc call -- menu open "$json" >/dev/null 2>&1; then   # quickshell не відповідає → fuzzel
+  set -- --dmenu --prompt "$prompt" --lines "$lines" --width "$width"
+  [ -n "$ph" ] && set -- "$@" --placeholder "$ph"
+  [ "$nth" != 0 ] && set -- "$@" --with-nth "$nth"
+  [ "$acc" != 0 ] && set -- "$@" --accept-nth "$acc"
+  "$REAL" "$@" < "$in"; rc=$?; cleanup; exit $rc
+fi
+while [ ! -f "$out.done" ]; do sleep 0.03 & wait $!; done
+rc=$(cat "$out.done"); [ "$rc" = 0 ] && { cat "$out"; echo; }
+cleanup; exit "$rc"

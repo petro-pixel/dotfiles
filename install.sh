@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Встановлення dotfiles: ./install.sh [--packages] [--fonts]
 #   --packages  встановити пакети з packages.txt (sudo apt)
-#   --fonts     завантажити JetBrainsMono Nerd Font у ~/.local/share/fonts
+#   --fonts     завантажити JetBrainsMono Nerd Font, Roboto Flex і Material Symbols (Quickshell) у ~/.local/share/fonts
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO=$(pwd); CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -13,7 +13,14 @@ for a in "$@"; do
     --fonts)
       c "Завантажую JetBrainsMono Nerd Font…"
       tmp=$(mktemp -d); curl -fsSL -o "$tmp/f.zip" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip
-      mkdir -p ~/.local/share/fonts/JetBrainsMonoNF; unzip -oq "$tmp/f.zip" -d ~/.local/share/fonts/JetBrainsMonoNF '*.ttf'; rm -rf "$tmp"; fc-cache -f >/dev/null ;;
+      mkdir -p ~/.local/share/fonts/JetBrainsMonoNF; unzip -oq "$tmp/f.zip" -d ~/.local/share/fonts/JetBrainsMonoNF '*.ttf'; rm -rf "$tmp"
+      c "Завантажую Roboto Flex і Material Symbols Rounded (оболонка Quickshell, M3 Expressive)…"
+      mkdir -p ~/.local/share/fonts/material3 ~/.local/share/icons/hicolor/scalable/apps
+      curl -fsSL -o ~/.local/share/fonts/material3/RobotoFlex.ttf 'https://github.com/google/fonts/raw/main/ofl/robotoflex/RobotoFlex%5BGRAD,opsz,slnt,wdth,wght%5D.ttf'
+      curl -fsSL -o ~/.local/share/fonts/material3/MaterialSymbolsRounded.ttf 'https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf'
+      curl -fsSL https://raw.githubusercontent.com/primer/octicons/main/icons/mark-github-24.svg \
+        | sed 's/<path /<path fill="#ffffff" /' > ~/.local/share/icons/hicolor/scalable/apps/github-mark-light.svg
+      fc-cache -f >/dev/null ;;
     *) echo "Невідомий параметр: $a"; exit 1 ;;
   esac
 done

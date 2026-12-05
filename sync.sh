@@ -16,6 +16,8 @@ EXCLUDE=(
   'hypr/conf/user.lua' 'hypr/settings.json' 'hypr/gamemode-auto.off'       # особисті налаштування з програми
   'hypr/conf/keyremap.lua' 'hypr/IDEAS.md' 'fish/fish_variables' 'fish/conf.d/fish_frozen_*'
   'waybar/*.orig' '*.bak' '*.orig' '*/__pycache__/*' '*.pyc' 'nvim/.git/*'
+  'hypr/weather.conf' 'hypr/monitors/settings.json' 'hypr/soundpad/settings.json'   # місто, обладнання, особисте
+  'hypr/.quickshell-active' 'quickshell/settings.json'                                # службовий прапорець, налаштування панелі
 )
 skip() { local p; for p in "${EXCLUDE[@]}"; do [[ $1 == $p ]] && return 0; done; return 1; }
 

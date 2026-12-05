@@ -40,6 +40,16 @@ def oklch(L, Cc, h):
     rgb = _oklch_rgb(L, hi, h)
     return "".join(f"{round(max(0, min(1, _gam(max(0, x)))) * 255):02X}" for x in rgb)
 
+# ---------- схема ----------
+# ~/.config/hypr/scheme.conf: "expressive" (за замовчуванням, M3 Expressive — насичені акценти навіть
+# на сірих шпалерах) або "calm" (стара, стримана палітра: насиченість = як у картинки)
+SCHEME_FILE = os.path.expanduser("~/.config/hypr/scheme.conf")
+def scheme():
+    try:
+        return open(SCHEME_FILE).read().strip() or "expressive"
+    except OSError:
+        return "expressive"
+
 # ---------- головний колір ----------
 def seed(path):
     im = Image.open(path).convert("RGB"); im.thumbnail((200, 200))
@@ -51,21 +61,29 @@ def seed(path):
         score = cnt * min(Cc, 0.2) ** 1.5
         maxc = max(maxc, Cc)
         if score > bs: bs, best = score, (L, Cc, h)
-    if not best or maxc < 0.03: return 300.0, 0.03   # сіра картинка → нейтральна палітра
+    expressive = scheme() == "expressive"
+    if not best or maxc < 0.03:                      # сіра картинка
+        return (300.0, 0.10) if expressive else (300.0, 0.03)   # expressive: фіолетовий акцент, як Android
+    if expressive:
+        return best[2], max(0.11, min(best[1] * 1.25, 0.17))
     return best[2], max(0.07, min(best[1], 0.14))
 
 def palette(h, pc):
     t = (h + 60) % 360
+    ex = scheme() == "expressive"
+    sc = .55 if ex else .35                 # expressive: secondary насиченіший
+    tc = .95 if ex else .8                  # і tertiary теж
+    sf = 1.6 if ex else 1.0                 # поверхні трохи підфарбовані головним кольором
     P = {
         "primary": oklch(.82, pc, h), "on_primary": oklch(.30, pc*.8, h),
         "primary_container": oklch(.40, pc*.9, h), "on_primary_container": oklch(.93, pc*.35, h),
-        "secondary": oklch(.82, pc*.35, h), "on_secondary": oklch(.30, pc*.3, h),
-        "secondary_container": oklch(.34, pc*.35, h), "on_secondary_container": oklch(.92, pc*.2, h),
-        "tertiary": oklch(.82, pc*.8, t), "on_tertiary": oklch(.30, pc*.7, t),
-        "tertiary_container": oklch(.38, pc*.7, t), "on_tertiary_container": oklch(.93, .04, t),
-        "surface": oklch(.16, .014, h), "surface_dim": oklch(.13, .012, h),
-        "surface_container_low": oklch(.19, .016, h), "surface_container": oklch(.215, .018, h),
-        "surface_container_high": oklch(.26, .02, h), "surface_container_highest": oklch(.30, .022, h),
+        "secondary": oklch(.82, pc*sc, h), "on_secondary": oklch(.30, pc*sc*.85, h),
+        "secondary_container": oklch(.34, pc*sc, h), "on_secondary_container": oklch(.92, pc*sc*.55, h),
+        "tertiary": oklch(.82, pc*tc, t), "on_tertiary": oklch(.30, pc*tc*.85, t),
+        "tertiary_container": oklch(.38, pc*tc*.85, t), "on_tertiary_container": oklch(.93, .04, t),
+        "surface": oklch(.16, .014*sf, h), "surface_dim": oklch(.13, .012*sf, h),
+        "surface_container_low": oklch(.19, .016*sf, h), "surface_container": oklch(.215, .018*sf, h),
+        "surface_container_high": oklch(.26, .02*sf, h), "surface_container_highest": oklch(.30, .022*sf, h),
         "on_surface": oklch(.92, .012, h), "on_surface_variant": oklch(.80, .025, h),
         "outline": oklch(.62, .025, h), "outline_variant": oklch(.38, .025, h),
         "error": "F2B8B5", "on_error": "601410", "error_container": "8C1D18", "on_error_container": "F9DEDC",
@@ -79,6 +97,56 @@ def palette(h, pc):
         P["term_bright_" + n] = oklch(.84, .11, harm(hue))
     return P
 
+def mix(a, b, t):
+    """змішати два hex-кольори в OKLCH (відтінок — найкоротшим шляхом)"""
+    if a == b: return a
+    la = srgb_to_oklch(*(int(a[i:i+2], 16) for i in (0, 2, 4)))
+    lb = srgb_to_oklch(*(int(b[i:i+2], 16) for i in (0, 2, 4)))
+    dh = (lb[2] - la[2] + 180) % 360 - 180
+    return oklch(la[0] + (lb[0] - la[0]) * t, la[1] + (lb[1] - la[1]) * t, (la[2] + dh * t) % 360)
+
+def animate(old, new, wp_old, wp_new, steps=8, dur=0.8):
+    """Плавний перехід: кольори Waybar і рамок вікон перетікають, шпалери проявляються поверх старих."""
+    import time
+    q = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    hypr = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
+    frames = []
+    rt = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    if hypr and wp_old and os.path.exists(wp_old) and wp_old != wp_new:
+        try:
+            mons = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True).stdout)
+            W, Hh = mons[0]["width"], mons[0]["height"]
+            def cover(path):
+                im = Image.open(path).convert("RGB")
+                k = max(W / im.width, Hh / im.height)
+                im = im.resize((round(im.width * k), round(im.height * k)), Image.BILINEAR)
+                l, t = (im.width - W) // 2, (im.height - Hh) // 2
+                return im.crop((l, t, l + W, t + Hh))
+            a, b = cover(wp_old), cover(wp_new)
+            for i in range(1, steps):
+                f = f"{rt}/matyou-fade-{i}.jpg"
+                Image.blend(a, b, i / steps).save(f, quality=88)
+                frames.append(f)
+        except Exception:
+            frames = []
+    keys = [k for k in new if k in old]
+    for i in range(1, steps):
+        t0 = time.time()
+        t = i / steps
+        t = 1 - (1 - t) ** 3                  # ease-out
+        P = {k: mix(old[k], new[k], t) for k in keys}
+        write(C("waybar", "colors.css"), "".join(f"@define-color {k} #{v};\n" for k, v in P.items()))
+        if hypr:
+            subprocess.run(["hyprctl", "eval", "hl.config({ general = { col = { active_border = { colors = { "
+                            f"\"rgba({P['primary']}ff)\", \"rgba({P['tertiary']}ff)\" }}, angle = 45 }}, "
+                            f"inactive_border = \"rgba({P['outline_variant']}aa)\" }} }} }})"], **q)
+            if frames:
+                subprocess.run(["hyprctl", "hyprpaper", "wallpaper", f",{frames[i - 1]},cover"], **q)
+        time.sleep(max(0, dur / steps - (time.time() - t0)))
+    for f in frames:
+        try: os.remove(f)
+        except OSError: pass
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f: f.write(text)
@@ -88,6 +156,12 @@ def main():
     wp = os.path.abspath(os.path.expanduser(sys.argv[1]))
     h, pc = seed(wp); P = palette(h, pc)
     hdr = f"генерується matyou.py з {os.path.basename(wp)} — не редагуй вручну"
+    try:                                      # попередня тема — для плавного переходу
+        prev = json.load(open(C("hypr", "colors.json")))
+        if "--no-anim" not in sys.argv and not os.path.exists(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hypr-gamemode")):
+            animate({k: v for k, v in prev.items() if isinstance(v, str) and len(v) == 6}, P, prev.get("wallpaper"), wp)
+    except Exception:
+        pass
 
     write(C("hypr", "colors.json"), json.dumps({"wallpaper": wp, "hue": round(h, 1), **P}, indent=2))
     write(C("hypr", "conf", "colors.lua"), f"-- {hdr}\nM3 = {{\n" +
@@ -169,6 +243,10 @@ invisible=1
     qt = os.path.join(HOME, ".config/hypr/scripts/matyou-qt.py")
     if os.path.exists(qt): subprocess.run([sys.executable, qt], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    ic = os.path.join(HOME, ".config/hypr/scripts/matyou-icons.py")   # теки в кольорі теми (у фоні, ~5 с)
+    if os.path.exists(ic): subprocess.Popen([sys.executable, ic], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                            start_new_session=True)
+
     ff = os.path.join(HOME, ".config/hypr/scripts/matyou-fastfetch.py")
     if os.path.exists(ff): subprocess.run([sys.executable, ff])
 
@@ -177,9 +255,14 @@ invisible=1
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         subprocess.run(["hyprctl", "hyprpaper", "wallpaper", f",{wp},cover"], **q)
         subprocess.run(["hyprctl", "reload"], **q)
-    subprocess.run(["pkill", "-SIGUSR2", "-x", "waybar"], **q)
-    if shutil.which("swaync-client"): subprocess.run(["swaync-client", "-rs"], **q)
-    if shutil.which("makoctl"): subprocess.run(["makoctl", "reload"], **q)
+        mp = os.path.join(HOME, ".config/hypr/monitors/monitors.py")      # свої шпалери / панорама на другому екрані
+        if os.path.exists(mp): subprocess.run([sys.executable, mp, "walls"], **q)
+        subprocess.run(["hyprctl", "hyprpaper", "unload", "unused"], **q)   # прибрати кадри переходу з пам'яті
+    # Waybar сам перечитує стиль (reload_style_on_change) — без SIGUSR2, щоб не блимав
+    # swaync-client без запущеного swaync зависає назавжди (режим Quickshell) → лише якщо він працює, і з тайм-аутом
+    if subprocess.run(["pgrep", "-x", "swaync"], **q).returncode == 0:
+        subprocess.run(["timeout", "3", "swaync-client", "-rs"], **q)
+    if subprocess.run(["pgrep", "-x", "mako"], **q).returncode == 0: subprocess.run(["timeout", "3", "makoctl", "reload"], **q)
     # swayosd бере кольори з waybar/colors.css лише під час запуску — перезапустити
     if subprocess.run(["pkill", "-x", "swayosd-server"], **q).returncode == 0:
         subprocess.Popen(["swayosd-server"], start_new_session=True, **q)

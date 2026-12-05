@@ -23,7 +23,7 @@ case "$1" in
     command -v dualsensectl >/dev/null && items="$items\n󰊴  DualSense: батарея / підсвітка / вимкнути"
     pick=$(printf "$items" | fuzzel --dmenu --prompt '󰊴  ' --lines 5 --width 46) || exit 0
     case "$pick" in
-      *Bluetooth*)  blueman-manager || "$HOME/.config/hypr/scripts/settings.sh" bluetooth ;;
+      *Bluetooth*)  "$HOME/.config/hypr/settings-app/hyprsettings.py" bluetooth ;;
       *jstest*)     command -v jstest-gtk >/dev/null && jstest-gtk || notify-send -a Контролер "Встанови jstest-gtk" "sudo apt install jstest-gtk" ;;
       *Big*)        steam steam://open/bigpicture ;;
       *Input*)      steam steam://open/settings/controller ;;

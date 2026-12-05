@@ -20,10 +20,12 @@
     "mpris"
   ],
   "modules-right": [
+    "custom/privacy",
     "custom/recording",
     "hyprland/language",
     "group/status",
     "tray",
+    "custom/games",
     "custom/notifications",
     "group/session"
   ],
@@ -35,7 +37,13 @@
   "hyprland/workspaces": {
     "format": "{id}",
     "persistent-workspaces": {
-      "*": 5
+      "eDP-1": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
     },
     "all-outputs": false,
     "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
@@ -171,7 +179,7 @@
     "tooltip-format-connected": "Bluetooth: {num_connections} підключено\n{device_enumerate}",
     "tooltip-format-enumerate-connected": "{device_alias}",
     "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
-    "on-click": "blueman-manager || @HOME@/.config/hypr/scripts/settings.sh bluetooth",
+    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py bluetooth",
     "on-click-right": "bluetoothctl show | grep -q 'Powered: yes' && bluetoothctl power off || bluetoothctl power on"
   },
   "network": {
@@ -189,7 +197,7 @@
     "tooltip-format-ethernet": "Дротова мережа\n{ipaddr}",
     "tooltip-format-disconnected": "Немає мережі",
     "interval": 5,
-    "on-click": "@HOME@/.config/hypr/scripts/settings.sh wifi"
+    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py network"
   },
   "pulseaudio": {
     "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{icon}</span> {volume}%",
@@ -203,7 +211,7 @@
     },
     "scroll-step": 5,
     "tooltip-format": "{desc}\nГучність: {volume}%",
-    "on-click": "pavucontrol",
+    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py sound",
     "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
   },
   "backlight": {
@@ -245,6 +253,21 @@
     "icon-size": 18,
     "show-passive-items": true,
     "reverse-direction": true
+  },
+  "custom/privacy": {
+    "exec": "cat /run/user/@UID@/privacy-waybar.json 2>/dev/null",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{text}",
+    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py sound"
+  },
+  "custom/games": {
+    "exec": "cat /run/user/@UID@/gamecenter-waybar.json 2>/dev/null",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{text}",
+    "on-click": "@HOME@/.config/hypr/gamecenter/gamecenter.py",
+    "on-click-right": "@HOME@/.config/hypr/scripts/gamemode.sh toggle"
   },
   "custom/notifications": {
     "exec": "swaync-client -swb",

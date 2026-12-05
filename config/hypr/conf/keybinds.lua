@@ -122,7 +122,7 @@ b("XF86Bluetooth",  exec(sc .. "bluetooth-toggle.sh"), L)
 b("XF86Calculator", exec("gnome-calculator"))
 b("XF86Search",     exec(menu))
 b("XF86Tools",      exec(HOME_SETTINGS))
-b("XF86Display",    exec(sc .. "settings.sh display"))
+b("XF86Display",    exec("$HOME/.config/hypr/monitors/monitors.py project"))   -- клавіша проєктора на ноутбуці
 b("XF86Favorites",  exec(sc .. "wallpaper.sh"))
 b("XF86ScreenSaver", exec(lock))
 b("XF86PowerOff",   exec(sc .. "power-menu.sh"))
@@ -136,12 +136,24 @@ b(mod .. " + SHIFT + N", exec(sc .. "nightlight.sh toggle"))  -- нічний р
 -- Панелі
 b(mod .. " + slash", exec(sc .. "keybinds.sh"))       -- шпаргалка клавіш
 b(mod .. " + F1",    exec(sc .. "keybinds.sh"))
-b(mod .. " + N", exec("swaync-client -t -sw"))           -- центр сповіщень / швидкі налаштування
+b(mod .. " + N", exec("$HOME/.config/hypr/scripts/notif.sh toggle"))           -- центр сповіщень / швидкі налаштування
 b(mod .. " + I", exec(HOME_SETTINGS))                     -- налаштування
-b(mod .. " + B", exec("blueman-manager || " .. sc .. "settings.sh bluetooth"))
+b(mod .. " + B", exec("$HOME/.config/hypr/settings-app/hyprsettings.py bluetooth"))
 b(mod .. " + W", exec(sc .. "wallpaper.sh"))               -- шпалери + тема
 b(mod .. " + G",         exec(sc .. "gamemode.sh toggle"))   -- ігровий режим
 b(mod .. " + SHIFT + G", exec(sc .. "gamepad.sh menu"))      -- контролер
+b(mod .. " + ALT + C",   exec("$HOME/.config/hypr/gamecenter/clips.sh save"))  -- кліп: останні N секунд
+b("ALT + F10",          exec("$HOME/.config/hypr/gamecenter/clips.sh save"))  -- те саме, як у ShadowPlay
+b(mod .. " + ALT + D",   exec("$HOME/.config/hypr/board/board.py draw"))     -- малювати поверх екрана (дошка)
+b(mod .. " + ALT + T",   exec("$HOME/.config/hypr/board/board.py timer"))    -- таймер уроку
+b(mod .. " + ALT + M",   exec("$HOME/.config/hypr/monitors/monitors.py project"))  -- меню проєктора: ноутбук / дублювати / розширити / другий
+b(mod .. " + CTRL + M",  exec("$HOME/.config/hypr/monitors/monitors.py findcursor"))  -- знайти курсор
+b(mod .. " + CTRL + SHIFT + left",  hl.dsp.window.move({ monitor = "-1" }))  -- вікно на інший монітор
+b(mod .. " + CTRL + SHIFT + right", hl.dsp.window.move({ monitor = "+1" }))
+b(mod .. " + ALT + G",   exec("$HOME/.config/hypr/gamecenter/gamecenter.py"))  -- ігровий центр (панель справа)
+-- Soundpad: Super+Ctrl+1…9 — звук №, Super+Ctrl+0 — стоп (за кодом клавіші — працює на будь-якій розкладці)
+for i = 1, 9 do b(mod .. " + CTRL + code:" .. (9 + i), exec("$HOME/.config/hypr/soundpad/soundpad.py play " .. i)) end
+b(mod .. " + CTRL + code:19", exec("$HOME/.config/hypr/soundpad/soundpad.py stop"))
 b(mod .. " + SHIFT + P", exec(sc .. "power-profile.sh menu"))-- режими живлення
 b(mod .. " + ALT + P",   exec(sc .. "phone.sh menu"))        -- телефон (KDE Connect)
 b("XF86Launch4",         exec(sc .. "power-profile.sh cycle"), L)  -- Fn+Q на IdeaPad

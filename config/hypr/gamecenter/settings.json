@@ -1,0 +1,9 @@
+{
+  "overlay": "off",
+  "overlay_pos": "top-left",
+  "alerts": true,
+  "wifi_ps_gamemode": true,
+  "clips": "gamemode",
+  "clips_len": 30,
+  "clips_mic": false
+}

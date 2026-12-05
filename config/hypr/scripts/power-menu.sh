@@ -1,5 +1,7 @@
 #!/bin/sh
-# Меню сесії (Win+Shift+E): wlogout, а за його відсутності — fuzzel
+# Меню сесії (Win+Shift+E): Quickshell (session/PowerMenu.qml), wlogout, а за їх відсутності — fuzzel
+[ "$(cat "$HOME/.config/hypr/shell.conf" 2>/dev/null)" = quickshell ] &&
+  timeout 1 "$HOME/.local/bin/qs" ipc call power toggle >/dev/null 2>&1 && exit 0
 if command -v wlogout >/dev/null 2>&1; then
   pkill -x wlogout && exit 0
   exec wlogout -p layer-shell -b 6 -c 12 -r 12 -T 450 -B 450 -L 200 -R 200

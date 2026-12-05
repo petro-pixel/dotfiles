@@ -10,7 +10,7 @@ local floaters = {
 }
 for i, c in ipairs(floaters) do
     hl.window_rule({ name = "float-" .. i, match = { class = c },
-        float = true, center = true, size = { "(monitor_w*0.45)", "(monitor_h*0.5)" } })
+        float = true, center = true, opaque = true, size = { "(monitor_w*0.45)", "(monitor_h*0.5)" } })
 end
 local float_titles = {
     "^(Open File)(.*)$", "^(Select a File)(.*)$", "^(Open Folder)(.*)$",
@@ -66,6 +66,10 @@ hl.window_rule({ name = "fix-xwayland-drags",
 
 -- ===== Шари (панель, меню, сповіщення) — розмиття під Material You =====
 hl.layer_rule({ name = "blur-waybar",   match = { namespace = "waybar" },        blur = true, ignore_alpha = 0.5 })
+hl.layer_rule({ name = "blur-qs-bar",   match = { namespace = "quickshell-bar" }, blur = true, ignore_alpha = 0.5 })
+-- панелі Quickshell: розмиття під напівпрозорими картками; анімує сам QML (без подвійного popin Hyprland)
+hl.layer_rule({ name = "qs-panels", match = { namespace = "^(quickshell-(center|notifications|osd|launcher|session)|gamecenter)$" },
+    blur = true, ignore_alpha = 0.5, no_anim = true })
 hl.layer_rule({ name = "blur-launcher", match = { namespace = "launcher" },      blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ name = "blur-notify",   match = { namespace = "notifications" }, blur = true, ignore_alpha = 0.6 })
 hl.layer_rule({ name = "anim-notify",   match = { namespace = "notifications" }, animation = "slide right" })
@@ -84,3 +88,11 @@ hl.layer_rule({ name = "blur-wlogout", match = { namespace = "logout_dialog" }, 
 -- Програма «Налаштування» — плаваюче вікно по центру
 hl.window_rule({ name = "hyprsettings", match = { class = "^(ua.pixel.HyprSettings)$" },
     float = true, center = true, size = { 980, 700 } })
+
+-- Soundpad — плаваюче вікно по центру
+hl.window_rule({ name = "soundpad", match = { class = "^(ua.pixel.Soundpad)$" },
+    float = true, center = true, size = { 780, 560 } })
+
+-- Ігровий центр (gamecenter.py) — бічна панель зліва
+hl.layer_rule({ name = "blur-gamecenter", match = { namespace = "gamecenter" }, blur = true, ignore_alpha = 0.5 })
+hl.layer_rule({ name = "anim-gamecenter", match = { namespace = "gamecenter" }, animation = "slide left" })

@@ -22,16 +22,16 @@ apply "$prev_ac" start
 while :; do
   c=$(cat $B/capacity 2>/dev/null || echo 100); ac=$(cat $A/online 2>/dev/null || echo 1)
   if [ "$ac" != "$prev_ac" ]; then            # підключили/відключили зарядку
-    if [ "$ac" = 1 ]; then "$HOME/.config/hypr/scripts/osd.sh" "Зарядка підключена · $c%" battery-full-charging-symbolic
-    else "$HOME/.config/hypr/scripts/osd.sh" "Від батареї · $c%" battery-symbolic; fi
+    if [ "$ac" = 1 ]; then "$HOME/.config/hypr/scripts/sound.sh" plug & "$HOME/.config/hypr/scripts/osd.sh" "Зарядка підключена · $c%" battery-full-charging-symbolic
+    else "$HOME/.config/hypr/scripts/sound.sh" unplug & "$HOME/.config/hypr/scripts/osd.sh" "Від батареї · $c%" battery-symbolic; fi
     apply "$ac"
     prev_ac=$ac; warned=100
   fi
   if [ "$ac" = 0 ]; then
     if   [ "$c" -le 3 ]; then notify-send -a Батарея -u critical -i battery-empty-symbolic "Батарея розряджена" "Перехід у сон…"; sleep 5
                               [ "$(cat $A/online)" = 0 ] && systemctl suspend
-    elif [ "$c" -le 5 ]  && [ "$warned" -gt 5 ];  then notify-send -a Батарея -u critical -i battery-caution-symbolic "Критичний заряд: $c%" "Терміново підключи зарядку"; warned=5
-    elif [ "$c" -le 15 ] && [ "$warned" -gt 15 ]; then notify-send -a Батарея -u normal -i battery-low-symbolic "Низький заряд: $c%" "Підключи зарядку"; warned=15
+    elif [ "$c" -le 5 ]  && [ "$warned" -gt 5 ];  then "$HOME/.config/hypr/scripts/sound.sh" battery \& notify-send -a Батарея -u critical -i battery-caution-symbolic "Критичний заряд: $c%" "Терміново підключи зарядку"; warned=5
+    elif [ "$c" -le 15 ] && [ "$warned" -gt 15 ]; then "$HOME/.config/hypr/scripts/sound.sh" battery \& notify-send -a Батарея -u normal -i battery-low-symbolic "Низький заряд: $c%" "Підключи зарядку"; warned=15
     fi
   fi
   sleep 30

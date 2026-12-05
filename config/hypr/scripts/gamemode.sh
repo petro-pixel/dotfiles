@@ -2,13 +2,8 @@
 # Ігровий режим: без анімацій/розмиття/тіней/відступів, профіль «Продуктивність», «Не турбувати».
 # gamemode.sh [toggle|on|off|status|active]   (on auto — увімкнено демоном gamemode-auto.py)
 F="${XDG_RUNTIME_DIR:-/tmp}/hypr-gamemode"
-# «Не турбувати»: swaync, або mako (режим do-not-disturb). timeout — swaync-client чекає вічно, якщо swaync не запущено
-dnd() {
-  if pgrep -x swaync >/dev/null; then timeout 2 swaync-client "-d$1" >/dev/null 2>&1
-  elif pgrep -x mako >/dev/null; then
-    if [ "$1" = n ]; then makoctl mode -a do-not-disturb >/dev/null 2>&1; else makoctl mode -r do-not-disturb >/dev/null 2>&1; fi
-  fi
-}
+# «Не турбувати» — через notif.sh (Quickshell, swaync або mako)
+dnd() { "$HOME/.config/hypr/scripts/notif.sh" "dnd-$([ "$1" = n ] && echo on || echo off)" >/dev/null 2>&1; }
 osd() { "$HOME/.config/hypr/scripts/osd.sh" "$1" "$2"; }
 
 on() {

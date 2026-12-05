@@ -21,7 +21,7 @@ window#waybar {
   background: transparent;
 }
 #custom-launcher, #workspaces, #submap, #window, #clock, #custom-weather, #mpris,
-#language, #status, #tray, #custom-notifications, #session {
+#language, #status, #tray, #custom-notifications, #custom-games, #session {
   background: alpha(@surface_container, 0.78);
   border: 1px solid alpha(@outline_variant, 0.6);
   border-radius: 19px;
@@ -226,3 +226,19 @@ menuitem:disabled { color: @outline; }
   from { background: @error_container; }
   to { background: alpha(@error_container, 0.6); }
 }
+
+/* Ігровий центр: пінг (колір = якість), 󰍬 — Soundpad-мікрофон слухають */
+#custom-games { font-family: "Roboto", "JetBrainsMono Nerd Font Propo"; font-weight: 700; color: @on_surface; }
+#custom-games:hover { background: alpha(@surface_container_highest, 0.95); }
+#custom-games.good { color: @primary; }
+#custom-games.warn { background: @tertiary_container; color: @on_tertiary_container; }
+#custom-games.bad  { background: @error_container; color: @on_error_container; }
+#custom-games.off  { color: @outline; }
+
+/* Індикатор приватності: камера / мікрофон / екран (як крапки в iOS) */
+#custom-privacy { font-family: "JetBrainsMono Nerd Font Propo"; font-size: 15px; padding: 0 12px; margin: 0 4px 0 0;
+  border-radius: 19px; border: 1px solid alpha(@outline_variant, 0.6); }
+#custom-privacy.mic    { background: @tertiary_container; color: @on_tertiary_container; }
+#custom-privacy.screen { background: @primary_container; color: @on_primary_container; }
+#custom-privacy.cam    { background: @error_container; color: @on_error_container; }
+#custom-privacy.soft   { background: alpha(@surface_container, 0.78); color: @on_surface_variant; }

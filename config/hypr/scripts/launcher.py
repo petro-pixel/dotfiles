@@ -164,6 +164,14 @@ def show_calc(expr):
 
 # ---------------- головне ----------------
 def main():
+    # у режимі Quickshell — його лаунчер (menu/Launcher.qml); цей скрипт лишається для waybar і --calc
+    try:
+        if open(os.path.join(HOME, ".config/hypr/shell.conf")).read().strip() == "quickshell" and subprocess.run(
+                ["timeout", "1", os.path.join(HOME, ".local/bin/qs"), "ipc", "call", "launcher", "toggle"],
+                capture_output=True).returncode == 0:
+            return
+    except OSError:
+        pass
     if subprocess.run(["pkill", "-x", "fuzzel"]).returncode == 0: return   # повторне натискання = закрити
     apps = load_apps(); counts = load_counts()
     apps.sort(key=lambda a: (-counts.get(a["id"], 0), a["name"].lower()))

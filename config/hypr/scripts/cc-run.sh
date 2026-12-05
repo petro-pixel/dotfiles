@@ -1,4 +1,4 @@
 #!/bin/sh
-# Закрити панель SwayNC і запустити команду
-swaync-client -cp >/dev/null 2>&1
+# Закрити центр сповіщень (Quickshell або SwayNC) і запустити команду
+"$HOME/.config/hypr/scripts/notif.sh" close >/dev/null 2>&1
 exec "$@"

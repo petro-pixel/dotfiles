@@ -27,7 +27,7 @@
   "hide-on-clear": true,
   "hide-on-action": true,
   "text-empty": "Немає сповіщень",
-  "script-fail-notify": true,
+  "script-fail-notify": false,
   "widgets": [
     "title",
     "buttons-grid",
@@ -141,6 +141,17 @@
     "osd": {
       "app-name": "osd",
       "state": "transient"
+    },
+    "kdeconnect-calls": {
+      "app-name": "KDE Connect",
+      "body": "(?i)(вхідний дзвінок|пропущений дзвінок|incoming call|missed call)",
+      "state": "ignored"
+    }
+  },
+  "scripts": {
+    "sound": {
+      "exec": "@HOME@/.config/hypr/scripts/sound.sh notify",
+      "app-name": "^(?!(osd|Telegram|TelegramDesktop|telegram-desktop|discord|Discord|vesktop|Телефон|Кліпи)$).*"
     }
   }
 }

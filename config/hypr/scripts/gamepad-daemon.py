@@ -27,6 +27,17 @@ def dev_name(path):
         return "Контролер"
 
 
+def is_joystick(path):
+    """Ядро дає js* будь-якому пристрою з абсолютними осями (графічні планшети, VM-миші, віртуальні
+    пристрої). Справжній контролер udev позначає ID_INPUT_JOYSTICK=1."""
+    try:
+        r = subprocess.run(["udevadm", "info", "-q", "property", "-n", path],
+                           capture_output=True, text=True, timeout=2)
+        return "ID_INPUT_JOYSTICK=1" in r.stdout.split()
+    except Exception:
+        return True
+
+
 def waybar_refresh():
     # модуль custom/gamepad оновлюється за інтервалом; просимо оновити одразу (сигнал 12, якщо налаштований)
     subprocess.run(["pkill", "-RTMIN+12", "-x", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -59,6 +70,7 @@ class Inhibitor:
 
 def main():
     devices = {}             # path -> (fd, name)
+    ignored = set()          # js*, які не є контролерами
     inhibit = Inhibitor()
     last_activity = 0.0
     next_scan = 0.0
@@ -69,7 +81,11 @@ def main():
             if now >= next_scan:
                 next_scan = now + SCAN_EVERY
                 present = set(glob.glob("/dev/input/js*"))
-                for path in present - devices.keys():
+                ignored &= present           # js-номер може дістатися іншому пристрою
+                for path in present - devices.keys() - ignored:
+                    if not is_joystick(path):
+                        ignored.add(path)
+                        continue
                     try:
                         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
                     except OSError:

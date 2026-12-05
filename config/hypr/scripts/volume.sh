@@ -11,6 +11,7 @@ case "$1" in
         exec "$(dirname "$0")/osd.sh" "$t" $i ;;
   *) echo "використання: $0 up|down|mute|mic"; exit 1 ;;
 esac
+"$(dirname "$0")/sound.sh" volume &
 v=$(wpctl get-volume $S); pct=$(echo "$v" | awk '{printf "%d", $2*100}')
 if echo "$v" | grep -q MUTED; then t="Звук вимкнено"; i=audio-volume-muted-symbolic
 elif [ $pct -lt 34 ]; then t="Гучність"; i=audio-volume-low-symbolic

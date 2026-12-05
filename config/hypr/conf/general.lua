@@ -51,7 +51,7 @@ hl.config({
         blur = {
             enabled = true,
             size = 8,
-            passes = 3,
+            passes = 2,             -- 3→2: майже те саме на вигляд, менше навантаження на GPU
             noise = 0.03,
             contrast = 0.9,
             vibrancy = 0.4,
@@ -72,6 +72,7 @@ hl.config({
 
     misc = {
         disable_hyprland_logo    = true,
+        allow_session_lock_restore = true,   -- якщо екран блокування Quickshell впаде, після перезапуску він блокує знову
         disable_splash_rendering = true,
         force_default_wallpaper  = 0,
         background_color         = tonumber("0xff" .. M3.surface),

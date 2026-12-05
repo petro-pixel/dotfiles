@@ -2,7 +2,8 @@
 """Погода для Waybar (custom/weather): wttr.in, кеш 20 хв.
 Місто: CITY у ~/.config/hypr/weather.conf (порожньо — визначається за IP).
 weather.py        — JSON для Waybar
-weather.py open   — відкрити прогноз у браузері"""
+weather.py open   — відкрити прогноз у браузері
+weather.py full   — повний прогноз JSON для попапа Quickshell (зараз, погодинно, 3 дні)"""
 import json, os, subprocess, sys, time, urllib.parse, urllib.request
 
 HOME = os.path.expanduser("~")
@@ -26,6 +27,19 @@ if sys.argv[1:] == ["open"]:
 ICONS = {113: ("󰖙", "󰖔"), 116: ("󰖕", "󰼱"), 119: ("󰖐", "󰖐"), 122: ("󰖐", "󰖐"), 143: ("󰖑", "󰖑"),
          176: ("󰼳", "󰼳"), 179: ("󰼴", "󰼴"), 182: ("󰙿", "󰙿"), 185: ("󰙿", "󰙿"), 200: ("󰙾", "󰙾"),
          227: ("󰼶", "󰼶"), 230: ("󰼶", "󰼶"), 248: ("󰖑", "󰖑"), 260: ("󰖑", "󰖑")}
+# коди WWO → Material Symbols (Quickshell)
+def sym(code, night=0):
+    if code == 113: return "clear_night" if night else "sunny"
+    if code == 116: return "partly_cloudy_night" if night else "partly_cloudy_day"
+    if code in (119, 122): return "cloud"
+    if code in (143, 248, 260): return "foggy"
+    if code in (200, 386, 389, 392, 395): return "thunderstorm"
+    if code in (227, 230, 323, 326, 329, 332, 335, 338, 368, 371): return "weather_snowy"
+    if code in (179, 182, 185, 281, 284, 311, 314, 317, 320, 350, 362, 365, 374, 377): return "weather_mix"
+    if code in (176, 263, 266, 293, 296, 353): return "rainy_light"
+    if code in (302, 308, 359): return "rainy_heavy"
+    return "rainy"
+
 def icon(code, night):
     if code in ICONS: return ICONS[code][night]
     if code in (386, 389, 392, 395): return "󰙾"
@@ -64,6 +78,38 @@ code = int(c.get("weatherCode", 0))
 t = int(c["temp_C"])
 
 days = ["Сьогодні", "Завтра", "Післязавтра"]
+
+if sys.argv[1:] == ["full"]:
+    def desc_of(x): return (x.get("lang_uk") or x.get("weatherDesc") or [{}])[0].get("value", "")
+    def hm(v): return f"{int(v) // 100:02d}:00"
+    now_h = hour + time.localtime().tm_min / 60
+    slots = []                                   # найближчі 24 год кроком 3 год
+    for di, d in enumerate(data["weather"][:3]):
+        a = d.get("astronomy", [{}])[0]
+        r, ss = h24(a.get("sunrise", "")), h24(a.get("sunset", ""))
+        for hr in d["hourly"]:
+            hh = int(hr["time"]) / 100 + di * 24
+            if hh + 3 <= now_h: continue
+            n = int(not (r and ss and r <= hh % 24 < ss))
+            slots.append({"time": "Зараз" if not slots else hm(hr["time"]), "temp": int(hr["tempC"]),
+                          "sym": sym(int(hr["weatherCode"]), n),
+                          "rain": max(int(hr.get("chanceofrain", 0)), int(hr.get("chanceofsnow", 0)))})
+    out_days = []
+    wd = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
+    for i, d in enumerate(data["weather"][:3]):
+        mid = d["hourly"][len(d["hourly"]) // 2]
+        t_ = time.strptime(d["date"], "%Y-%m-%d")
+        out_days.append({"name": days[i], "wd": wd[t_.tm_wday], "min": int(d["mintempC"]), "max": int(d["maxtempC"]),
+                         "sym": sym(int(mid["weatherCode"])), "desc": desc_of(mid),
+                         "rain": max(max(int(h.get("chanceofrain", 0)), int(h.get("chanceofsnow", 0))) for h in d["hourly"])})
+    try: upd = time.strftime("%H:%M", time.localtime(os.path.getmtime(CACHE)))
+    except OSError: upd = ""
+    fmt = lambda v: f"{int(v):02d}:{round((v % 1) * 60):02d}" if v is not None else ""
+    print(json.dumps({"place": place, "temp": t, "feels": int(c["FeelsLikeC"]), "desc": desc,
+                      "sym": sym(code, night), "wind": int(c["windspeedKmph"]), "humidity": int(c["humidity"]),
+                      "sunrise": fmt(rise), "sunset": fmt(sset), "updated": upd,
+                      "hourly": slots[:8], "days": out_days}, ensure_ascii=False))
+    sys.exit()
 lines = [f"<b>{place}</b>", f"{icon(code, night)}  {desc}, {t:+d}°",
          f"<span alpha='70%'>Відчувається {int(c['FeelsLikeC']):+d}° · вітер {c['windspeedKmph']} км/год · вологість {c['humidity']}%</span>", ""]
 for i, d in enumerate(data["weather"][:3]):
@@ -74,4 +120,5 @@ for i, d in enumerate(data["weather"][:3]):
                  f"<span alpha='70%'>{dd}{f' · опади {rain}%' if rain >= 30 else ''}</span>")
 lines.append("\n<span alpha='60%'>Клік — докладний прогноз</span>")
 print(json.dumps({"text": f"<span font='JetBrainsMono Nerd Font Propo 15'>{icon(code, night)}</span> {t:+d}°",
+                  "sym": sym(code, night), "temp": t,
                   "tooltip": "\n".join(lines), "class": "night" if night else "day"}, ensure_ascii=False))
