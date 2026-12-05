@@ -26,7 +26,7 @@ hl.define_submap("keycapture", function()
     hl.bind("SUPER + escape", hl.dsp.submap("reset"))
 end)
 local exec = hl.dsp.exec_cmd
-local HOME_SETTINGS = "$HOME/.config/hypr/settings-app/hyprsettings.py"
+local HOME_SETTINGS = "$HOME/.config/hypr/scripts/settings-open.sh"   -- Quickshell (QML) або стара програма
 
 -- Програми
 b(mod .. " + Return", exec(terminal))
@@ -138,7 +138,7 @@ b(mod .. " + slash", exec(sc .. "keybinds.sh"))       -- шпаргалка кл
 b(mod .. " + F1",    exec(sc .. "keybinds.sh"))
 b(mod .. " + N", exec("$HOME/.config/hypr/scripts/notif.sh toggle"))           -- центр сповіщень / швидкі налаштування
 b(mod .. " + I", exec(HOME_SETTINGS))                     -- налаштування
-b(mod .. " + B", exec("$HOME/.config/hypr/settings-app/hyprsettings.py bluetooth"))
+b(mod .. " + B", exec("$HOME/.config/hypr/scripts/settings-open.sh bluetooth"))
 b(mod .. " + W", exec(sc .. "wallpaper.sh"))               -- шпалери + тема
 b(mod .. " + G",         exec(sc .. "gamemode.sh toggle"))   -- ігровий режим
 b(mod .. " + SHIFT + G", exec(sc .. "gamepad.sh menu"))      -- контролер

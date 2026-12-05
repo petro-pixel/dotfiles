@@ -179,7 +179,7 @@
     "tooltip-format-connected": "Bluetooth: {num_connections} підключено\n{device_enumerate}",
     "tooltip-format-enumerate-connected": "{device_alias}",
     "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
-    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py bluetooth",
+    "on-click": "@HOME@/.config/hypr/scripts/settings-open.sh bluetooth",
     "on-click-right": "bluetoothctl show | grep -q 'Powered: yes' && bluetoothctl power off || bluetoothctl power on"
   },
   "network": {
@@ -197,7 +197,7 @@
     "tooltip-format-ethernet": "Дротова мережа\n{ipaddr}",
     "tooltip-format-disconnected": "Немає мережі",
     "interval": 5,
-    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py network"
+    "on-click": "@HOME@/.config/hypr/scripts/settings-open.sh network"
   },
   "pulseaudio": {
     "format": "<span font='JetBrainsMono Nerd Font Propo 15'>{icon}</span> {volume}%",
@@ -211,7 +211,7 @@
     },
     "scroll-step": 5,
     "tooltip-format": "{desc}\nГучність: {volume}%",
-    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py sound",
+    "on-click": "@HOME@/.config/hypr/scripts/settings-open.sh sound",
     "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
   },
   "backlight": {
@@ -259,7 +259,7 @@
     "return-type": "json",
     "interval": 2,
     "format": "{text}",
-    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py sound"
+    "on-click": "@HOME@/.config/hypr/scripts/settings-open.sh sound"
   },
   "custom/games": {
     "exec": "cat /run/user/@UID@/gamecenter-waybar.json 2>/dev/null",
@@ -296,7 +296,7 @@
   "custom/settings": {
     "format": "󰒓",
     "tooltip-format": "Налаштування",
-    "on-click": "@HOME@/.config/hypr/settings-app/hyprsettings.py",
+    "on-click": "@HOME@/.config/hypr/scripts/settings-open.sh",
     "on-click-right": "@HOME@/.config/hypr/scripts/settings.sh"
   },
   "custom/power": {

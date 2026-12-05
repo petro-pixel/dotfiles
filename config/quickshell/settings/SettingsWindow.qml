@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import qs.services
 import qs.widgets
+import qs.settingsui
 
 FloatingWindow {
     id: win
@@ -14,6 +15,34 @@ FloatingWindow {
     color: Theme.surface
     visible: true
     onVisibleChanged: if (!visible) shell.open = false
+
+    // ── пошук по всіх налаштуваннях ──
+    property var index: []
+    property string pendingReveal: ""
+    Component.onCompleted: SettingsBackend.get("search", r => win.index = r.index)
+    readonly property string en: "qwertyuiop[]asdfghjkl;'zxcvbnm,.`"
+    readonly property string ua: "йцукенгшщзхїфівапролджєячсмитьбю'"
+    function conv(t, from, to) { return t.split("").map(c => { const i = from.indexOf(c); return i < 0 ? c : to[i] }).join("") }
+    function find(q) {
+        const words = q.split(/\s+/).filter(w => w)
+        return win.index.filter(e => { const t = e[1].toLowerCase(); return words.every(w => t.includes(w)) })
+            .sort((a, b) => (!a[1].toLowerCase().startsWith(q)) - (!b[1].toLowerCase().startsWith(q)) || a[1].length - b[1].length)
+    }
+    readonly property var results: {
+        const q = searchField.text.trim().toLowerCase()
+        if (!q) return { list: [], shown: "" }
+        for (const c of [q, conv(q, en, ua), conv(q, ua, en)]) {   // набрано не в тій розкладці
+            const r = find(c)
+            if (r.length) return { list: r.slice(0, 60), shown: c === q ? "" : c }
+        }
+        return { list: [], shown: "" }
+    }
+    function go(pid, text) {
+        searchField.text = ""
+        win.pendingReveal = text
+        if (win.shell.page === pid) revealT.restart(); else win.shell.show(pid)
+    }
+    Timer { id: revealT; interval: 180; onTriggered: if (pageLoader.item && pageLoader.item.reveal) pageLoader.item.reveal(win.pendingReveal) }
 
     Item {
         anchors.fill: parent
@@ -42,8 +71,59 @@ FloatingWindow {
                         font: Qt.font({ family: Theme.font, pixelSize: Theme.titleLg, variableAxes: { "wght": 800 } })
                         renderType: Text.NativeRendering
                     }
+                    STextField {
+                        id: searchField
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 8
+                        placeholder: "Пошук налаштувань"
+                        onAccepted: if (win.results.list.length) win.go(win.results.list[0][0], win.results.list[0][1])
+                    }
+                    Text {
+                        visible: win.results.shown !== ""
+                        Layout.fillWidth: true; Layout.leftMargin: 14; Layout.bottomMargin: 4
+                        wrapMode: Text.WordWrap
+                        text: "Шукаю «" + win.results.shown + "» — набрано в іншій розкладці"
+                        color: Theme.surfaceVariantFg
+                        font: Qt.font({ family: Theme.font, pixelSize: 12 })
+                    }
+                    Text {
+                        visible: searchField.text.trim() !== "" && win.results.list.length === 0
+                        Layout.leftMargin: 14
+                        text: "Нічого не знайдено"
+                        color: Theme.surfaceVariantFg
+                        font: Qt.font({ family: Theme.font, pixelSize: 14 })
+                    }
+                    Repeater {   // результати пошуку
+                        model: win.results.list
+                        delegate: Rectangle {
+                            id: res
+                            required property var modelData
+                            readonly property var e: win.shell.entry(modelData[0])
+                            Layout.fillWidth: true
+                            implicitHeight: resCol.implicitHeight + 18
+                            radius: rma.pressed ? Theme.rMd : 20
+                            Behavior on radius { SpringFast {} }
+                            color: rma.containsMouse ? Theme.alpha(Theme.surfaceFg, 0.07) : "transparent"
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 10
+                                spacing: 12
+                                Symbol { name: res.e ? res.e[2] : "settings"; size: 20; color: Theme.surfaceVariantFg }
+                                ColumnLayout {
+                                    id: resCol
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    spacing: 0
+                                    Text { Layout.fillWidth: true; text: res.modelData[1]; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                           color: Theme.surfaceFg; font: Qt.font({ family: Theme.font, pixelSize: 14, weight: Font.Medium }) }
+                                    Text { text: res.e ? res.e[1] : ""; color: Theme.surfaceVariantFg; font: Qt.font({ family: Theme.font, pixelSize: 12 }) }
+                                }
+                            }
+                            MouseArea { id: rma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.go(res.modelData[0], res.modelData[1]) }
+                        }
+                    }
                     Repeater {
-                        model: win.shell.sections
+                        model: searchField.text.trim() === "" ? win.shell.sections : []
                         delegate: ColumnLayout {
                             required property var modelData
                             required property int index
@@ -105,7 +185,7 @@ FloatingWindow {
                 readonly property var e: win.shell.entry(win.shell.page)
                 source: e && e[3] ? "pages/" + e[3] + ".qml" : ""
                 // перехід між сторінками: легкий підйом і проявлення на пружині
-                onLoaded: { slide.y = 24; item.opacity = 0; slide.y = 0; item.opacity = 1 }
+                onLoaded: { slide.y = 24; item.opacity = 0; slide.y = 0; item.opacity = 1; if (win.pendingReveal) revealT.restart() }
                 transform: Translate { id: slide; Behavior on y { SpringDefault {} } }
             }
         }

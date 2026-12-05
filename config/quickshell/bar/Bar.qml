@@ -110,7 +110,7 @@ PanelWindow {
                 text: (privacy.data.text ?? "").replace(/<[^>]+>/g, "")
                 tooltip: privacy.data.tooltip ?? ""
                 fg: Theme.tertiaryContainerFg
-                onClicked: bar.run(`${bar.hypr}/settings-app/hyprsettings.py sound`)
+                onClicked: bar.run(`${bar.hypr}/scripts/settings-open.sh sound`)
             }
         }
 
@@ -269,7 +269,7 @@ PanelWindow {
             Chip {
                 visible: Config.mod("settings")
                 symbol: "settings"; iconSize: 17; hPad: 10; tooltip: "Налаштування"
-                onClicked: bar.run(`${bar.hypr}/settings-app/hyprsettings.py`)
+                onClicked: bar.run(`${bar.hypr}/scripts/settings-open.sh`)
                 onRightClicked: bar.run(`${bar.hypr}/scripts/settings.sh`)
             }
             Chip {

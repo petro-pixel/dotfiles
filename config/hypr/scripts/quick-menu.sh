@@ -48,5 +48,5 @@ case "$pick" in
   *"Дошка"*)         "$HOME/.config/hypr/board/board.py" menu ;;
   *"Soundpad"*)      "$HOME/.config/hypr/soundpad/soundpad.py" ;;
   *"Шпалери"*)       "$S/wallpaper.sh" ;;
-  *"Налаштування"*)  "$HOME/.config/hypr/settings-app/hyprsettings.py" ;;
+  *"Налаштування"*)  "$HOME/.config/hypr/scripts/settings-open.sh" ;;
 esac

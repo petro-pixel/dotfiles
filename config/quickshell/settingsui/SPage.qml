@@ -8,6 +8,29 @@ Flickable {
     property string title: ""
     property string subtitle: ""
     default property alias content: col.data
+
+    // Пошук: знайти видимий рядок (або групу) за назвою/підписом, прокрутити до нього й підсвітити
+    function reveal(text) {
+        const hit = find(col, text)
+        if (!hit) return false
+        const y = hit.mapToItem(col, 0, 0).y
+        root.contentY = Math.max(0, Math.min(root.contentHeight - root.height, y + col.y - root.height / 3))
+        const row = hit.segFirst !== undefined ? hit : find(hit, null)       // група → її перший рядок
+        if (row && row.highlighted !== undefined) { row.highlighted = true; unmark.target = row; unmark.restart() }
+        return true
+    }
+    function find(item, text) {
+        for (let i = 0; i < item.children.length; i++) {
+            const c = item.children[i]
+            if (!c.visible) continue
+            const isRow = c.highlighted !== undefined && c.segFirst !== undefined
+            if ((text === null && isRow) || (text !== null && (c.title === text || c.subtitle === text || c.description === text))) return c
+            const deep = find(c, text)
+            if (deep) return deep
+        }
+        return null
+    }
+    Timer { id: unmark; property var target: null; interval: 2600; onTriggered: if (target) target.highlighted = false }
     contentHeight: col.implicitHeight + 64
     clip: true
     boundsBehavior: Flickable.StopAtBounds

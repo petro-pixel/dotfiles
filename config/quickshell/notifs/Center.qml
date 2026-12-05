@@ -89,12 +89,12 @@ PanelWindow {
                         { icon: Networking.wifiEnabled ? "wifi" : "wifi_off", on: Networking.wifiEnabled, label: "Wi‑Fi",
                           sub: !Networking.wifiEnabled ? "Вимкнено" : parent.parent.wifiNet ? parent.parent.wifiNet.name : "Не підключено",
                           act: () => win.run(win.hypr + "/scripts/radio.sh wifi toggle"),
-                          more: () => win.runClose(win.hypr + "/settings-app/hyprsettings.py network") },
+                          more: () => win.runClose(win.hypr + "/scripts/settings-open.sh network") },
                         { icon: Bluetooth.defaultAdapter?.enabled ? (parent.parent.btConn.length ? "bluetooth_connected" : "bluetooth") : "bluetooth_disabled",
                           on: Bluetooth.defaultAdapter?.enabled ?? false, label: "Bluetooth",
                           sub: !(Bluetooth.defaultAdapter?.enabled ?? false) ? "Вимкнено" : parent.parent.btConn.length ? parent.parent.btConn.map(d => d.name).join(", ") : "Увімкнено",
                           act: () => { if (Bluetooth.defaultAdapter) Bluetooth.defaultAdapter.enabled = !Bluetooth.defaultAdapter.enabled },
-                          more: () => win.runClose(win.hypr + "/settings-app/hyprsettings.py bluetooth") },
+                          more: () => win.runClose(win.hypr + "/scripts/settings-open.sh bluetooth") },
                         { icon: "sports_esports", on: win.gamemode, label: "Ігровий режим", sub: win.gamemode ? "Увімкнено" : "Вимкнено",
                           act: () => { win.run(win.hypr + "/scripts/gamemode.sh toggle"); delayRefresh.restart() } },
                         { icon: "bedtime", on: win.nightlight, label: "Нічне світло", sub: win.nightlight ? "Увімкнено" : "Вимкнено",
@@ -177,7 +177,7 @@ PanelWindow {
                         { icon: "screenshot_region", tip: "Скріншот", act: () => win.runClose("sleep 0.4; " + win.hypr + "/scripts/screenshot.sh") },
                         { icon: "wallpaper", tip: "Шпалери й тема", act: () => win.runClose(win.hypr + "/scripts/wallpaper.sh") },
                         { icon: "lock", tip: "Заблокувати", act: () => win.runClose("loginctl lock-session") },
-                        { icon: "settings", tip: "Налаштування", act: () => win.runClose(win.hypr + "/settings-app/hyprsettings.py") }
+                        { icon: "settings", tip: "Налаштування", act: () => win.runClose(win.hypr + "/scripts/settings-open.sh") }
                     ]
                     Rectangle {
                         id: ab

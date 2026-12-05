@@ -31,7 +31,7 @@ Island {
         fg: root.wiredDev || root.wifiNet ? Theme.surfaceFg : Theme.outline
         tooltip: root.wiredDev ? "Дротова мережа"
                : root.wifiNet ? `${root.wifiNet.name} (${Math.round(sig * 100)}%)` : "Немає мережі"
-        onClicked: root.run(`${root.hypr}/settings-app/hyprsettings.py network`)
+        onClicked: root.run(`${root.hypr}/scripts/settings-open.sh network`)
         onRightClicked: root.run(`${root.hypr}/scripts/settings.sh wifi`)   // правий клік — GNOME, як у кнопки ⚙
     }
 
@@ -49,7 +49,7 @@ Island {
         tooltip: !root.bt || !root.bt.enabled ? "Bluetooth вимкнено"
                : root.btConnected.length ? "Bluetooth:\n" + root.btConnected.map(d => d.name + (d.batteryAvailable ? `  ${Math.round(d.battery * 100)}%` : "")).join("\n")
                : "Bluetooth увімкнено"
-        onClicked: root.run(`${root.hypr}/settings-app/hyprsettings.py bluetooth`)
+        onClicked: root.run(`${root.hypr}/scripts/settings-open.sh bluetooth`)
         onRightClicked: if (root.bt) root.bt.enabled = !root.bt.enabled
     }
 
@@ -65,7 +65,7 @@ Island {
         text: muted ? "вимк." : Math.round(vol * 100) + "%"
         fg: muted ? Theme.outline : Theme.surfaceFg
         tooltip: (root.sink?.description ?? "") + "\nГучність: " + Math.round(vol * 100) + "%"
-        onClicked: root.run(`${root.hypr}/settings-app/hyprsettings.py sound`)
+        onClicked: root.run(`${root.hypr}/scripts/settings-open.sh sound`)
         onRightClicked: if (root.sink) root.sink.audio.muted = !muted
         onScrolled: d => root.run(`${root.hypr}/scripts/volume.sh ${d > 0 ? "up" : "down"}`)
     }

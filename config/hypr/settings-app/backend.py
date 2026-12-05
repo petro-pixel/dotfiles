@@ -665,6 +665,43 @@ class Users:
             return self.get()
 
 
+# ───────────────────────── Пошук: індекс із самих сторінок QML + динамічні назви ─────────────────────────
+QS_SETTINGS = f"{H}/.config/quickshell/settings"
+
+
+@page("search")
+class Search:
+    def get(self):
+        sections = open(f"{QS_SETTINGS}/Settings.qml").read()
+        pages = re.findall(r'\["(\w+)", "([^"]+)", "(\w+)", "(\w+Page)"\]', sections)
+        cyr = re.compile("[а-яіїєґА-ЯІЇЄҐ]")
+        idx, seen = [], set()
+
+        def add(pid, text):
+            text = text.strip()
+            if 3 <= len(text) <= 80 and cyr.search(text) and (pid, text) not in seen and not text.endswith((":", "…")):
+                seen.add((pid, text)); idx.append([pid, text])
+        for pid, title, _icon, fname in pages:
+            add(pid, title)
+            try:
+                src = open(f"{QS_SETTINGS}/pages/{fname}.qml").read()
+            except OSError:
+                continue
+            src = re.sub(r"//.*", "", src)                                      # коментарі
+            src = re.sub(r"SettingsBackend\.toast\([^)]*\)", "", src)          # повідомлення — не налаштування
+            for t in re.findall(r'"([^"\\{}\n]{3,80})"', src):
+                if "+ " not in t and not t.startswith(("Пароль", "Натисніть", "Помилка", "Не вдалося")):
+                    add(pid, t)
+        for _t, mods in QS_MODULES:                                          # модулі панелі
+            for _k, label in mods: add("panel", label)
+        try:                                                                 # описи гарячих клавіш
+            for d in re.findall(r'=\s*"(.+?)"', open(f"{HY}/conf/binds-desc.lua").read()):
+                if "|" in d: add("keys", d.split("|")[1])
+        except OSError:
+            pass
+        return {"index": idx}
+
+
 # ───────────────────────── цикл ─────────────────────────
 def handle(req):
     rid = req.get("id")

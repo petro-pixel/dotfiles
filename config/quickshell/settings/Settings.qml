@@ -1,5 +1,6 @@
 // Налаштування (QML, M3 Expressive). qs ipc call settings open [сторінка] | toggle | close
-// Ще не перенесені сторінки відкривають стару програму (hypr/settings-app/hyprsettings.py) на тому ж розділі.
+// Відкривається скриптом hypr/scripts/settings-open.sh (Win+I, шестерня, значки панелі). Стара GTK-програма
+// (hypr/settings-app/hyprsettings.py) лишається запасною для режиму Waybar; порожній файл сторінки нижче — відкрити її.
 import QtQuick
 import Quickshell
 import Quickshell.Io
