@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""Бекенд QML-налаштувань (quickshell/settings): постійний процес, JSON-рядки через stdin/stdout.
+
+Запит:   {"id": 1, "op": "get", "page": "power"}
+         {"id": 2, "op": "set", "page": "power", "key": "idle.dim", "value": 300}
+         {"id": 3, "op": "call", "page": "notifications", "key": "clear"}
+Відповідь: {"id": 1, "ok": true, "result": {...}}   або   {"id": 1, "ok": false, "error": "…"}
+Подія (без запиту): {"event": "toast", "data": "Збережено"}
+
+Логіка — у hslib.py (спільна зі старою GTK-програмою), тут лише «сторінки»: що читати й як застосовувати."""
+import json, os, re, sys, threading, traceback
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hslib import *
+
+_out = threading.Lock()
+PAGES = {}
+
+
+def send(obj):
+    with _out:
+        sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+
+def toast(text):
+    send({"event": "toast", "data": text})
+
+
+def page(name):
+    """Клас сторінки: get() → стан, set_<ключ>(value), call_<дія>(value)."""
+    def reg(cls):
+        PAGES[name] = cls()
+        return cls
+    return reg
+
+
+# ───────────────────────── Живлення ─────────────────────────
+PROFILES = [["Енергозбереження", "power-saver"], ["Збалансований", "balanced"], ["Продуктивність", "performance"]]
+
+
+@page("power")
+class Power:
+    def get(self):
+        idle = read_idle()
+        bat = {}
+        dev = run("upower -e | grep -m1 BAT", shell=True)
+        if dev:
+            inf = run(["upower", "-i", dev])
+            f = lambda k: (re.search(rf"{k}:\s+(.+)", inf) or [None, ""])[1].strip()
+            bat = {"capacity": f("capacity")}
+        steps = [[t, v] for t, v in IDLE_STEPS]
+        return {"profile": run(["powerprofilesctl", "get"]), "profiles": PROFILES,
+                "idle": idle, "idleSteps": steps, "suspendOnAc": suspend_on_ac(idle),
+                "auto": read_power_auto(), "gameAuto": not os.path.exists(GAME_AUTO_OFF), "battery": bat}
+
+    def set(self, key, value):
+        if key == "profile":
+            run([f"{SC}/power-profile.sh", "set", value])
+        elif key.startswith("idle."):
+            idle = read_idle(); idle[key[5:]] = int(value)
+            write_idle(idle, suspend_on_ac(idle)); toast("Збережено")
+        elif key == "suspendOnAc":
+            write_idle(read_idle(), bool(value)); toast("Збережено")
+        elif key.startswith("auto."):
+            pa = read_power_auto(); k = key[5:]
+            pa[k] = ("1" if value else "0") if isinstance(value, bool) else str(value)
+            apply_power_auto(pa); toast("Збережено")
+        elif key == "gameAuto":
+            set_game_auto(bool(value))
+        else:
+            raise KeyError(key)
+        return self.get()
+
+
+# ───────────────────────── Сповіщення ─────────────────────────
+NOTIF = f"{SC}/notif.sh"
+
+
+@page("notifications")
+class Notifications:
+    def cfg(self):
+        try:
+            return json.load(open(SWAYNC))
+        except Exception:
+            return {}
+
+    def get(self):
+        c = self.cfg()
+        return {"dnd": run([NOTIF, "dnd-get"]) == "true", "timeout": c.get("timeout", 6),
+                "position": c.get("positionX", "right"),
+                "positions": [["Праворуч угорі", "right"], ["Ліворуч угорі", "left"], ["По центру", "center"]]}
+
+    def set(self, key, value):
+        if key == "dnd":
+            run([NOTIF, "dnd-on" if value else "dnd-off"])
+        elif key in ("timeout", "position"):
+            c = self.cfg(); c["timeout" if key == "timeout" else "positionX"] = value
+            json.dump(c, open(SWAYNC, "w"), ensure_ascii=False, indent=2)
+            if run(["pgrep", "-x", "swaync"]):
+                run(["timeout", "3", "swaync-client", "-R"])   # Quickshell перечитує config.json сам
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "clear":
+            run([NOTIF, "clear"]); toast("Очищено")
+        elif key == "open":
+            spawn([NOTIF, "toggle"])
+
+
+# ───────────────────────── Панель (Quickshell) ─────────────────────────
+@page("panel")
+class Panel:
+    def cfg(self):
+        try:
+            c = json.load(open(QS_CFG))
+        except Exception:
+            c = {}
+        return {**QS_DEFAULTS, **c, "modules": {**c.get("modules", {})}}
+
+    def save(self, c):
+        os.makedirs(os.path.dirname(QS_CFG), exist_ok=True)
+        json.dump(c, open(QS_CFG, "w"), ensure_ascii=False, indent=2)   # панель стежить за файлом
+
+    def get(self):
+        c = self.cfg()
+        groups = [[t, [[k, label, c["modules"].get(k, True)] for k, label in mods]] for t, mods in QS_MODULES]
+        return {"cfg": c, "groups": groups, "shell": shell_mode(), "lockEngine": lock_engine()}
+
+    def set(self, key, value):
+        if key.startswith("qs."):
+            c = self.cfg(); c[key[3:]] = value; self.save(c)
+        elif key.startswith("mod."):
+            c = self.cfg(); c["modules"][key[4:]] = bool(value); self.save(c)
+        elif key == "lockEngine":
+            open(f"{HY}/lock-engine", "w").write(value + "\n")
+            toast("Екран блокування: " + ("Quickshell" if value == "quickshell" else "hyprlock"))
+        elif key == "shell":
+            if value != shell_mode():
+                spawn([f"{SC}/shell.sh", value])      # waybar зупинить Quickshell разом із цим вікном
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "reset":
+            try:
+                os.remove(QS_CFG)
+            except OSError:
+                pass
+            toast("Панель скинуто")
+            return self.get()
+        if key == "testLock":
+            spawn([f"{H}/.local/bin/qs", "ipc", "call", "lock", "test"])
+
+
+# ───────────────────────── Автозапуск ─────────────────────────
+@page("startup")
+class Startup:
+    def get(self):
+        return {"apps": tray_list(), "file": TRAY}
+
+    def set(self, key, value):          # key = "app.<номер рядка>"
+        tray_toggle(int(key.split(".")[1]), bool(value)); toast("Збережено")
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "edit":
+            spawn(["xdg-open", TRAY])
+
+
+# ───────────────────────── Програми типово ─────────────────────────
+@page("defaultapps")
+class DefaultApps:
+    def __init__(self):
+        import gi
+        from gi.repository import Gio      # лише Gio (без GTK/дисплея)
+        self.Gio = Gio
+
+    def apps_for(self, mimes):
+        Gio, apps, seen = self.Gio, [], set()
+        for a in Gio.AppInfo.get_all_for_type(mimes[0]):
+            if a.get_id() not in seen and a.should_show():
+                seen.add(a.get_id()); apps.append(a)
+        cur = Gio.AppInfo.get_default_for_type(mimes[0], False)
+        if cur and cur.get_id() not in seen:
+            apps.insert(0, cur)
+        return apps, cur
+
+    def get(self):
+        types = []
+        for title, _icon, mimes in DEFAULT_TYPES:
+            apps, cur = self.apps_for(mimes)
+            if apps:
+                types.append({"title": title, "current": cur.get_id() if cur else None,
+                              "apps": [[a.get_display_name(), a.get_id(), a.get_icon().to_string() if a.get_icon() else ""] for a in apps]})
+        terms = [t for t in TERMINALS if shutil.which(t)]
+        cur = keybinds_var("terminal")
+        if cur and cur not in terms: terms.insert(0, cur)
+        return {"types": types, "terminals": [[t, t] for t in terms], "terminal": cur}
+
+    def set(self, key, value):
+        if key == "terminal":
+            keybinds_var("terminal", value); toast(f"Термінал: {value}")
+            return self.get()
+        title = key.split(".", 1)[1]                      # "type.<назва>"
+        mimes = next(m for t, _i, m in DEFAULT_TYPES if t == title)
+        apps, _ = self.apps_for(mimes)
+        app = next((a for a in apps if a.get_id() == value), None)
+        if not app:
+            raise ValueError("програму не знайдено")
+        for m in mimes:
+            app.set_as_default_for_type(m)
+        if title == "Файли" and app.get_executable():     # Win+E
+            keybinds_var("files", os.path.basename(app.get_executable()))
+        toast(f"{title}: {app.get_display_name()}")
+        return self.get()
+
+
+# ───────────────────────── Клавіатура ─────────────────────────
+@page("keyboard")
+class Keyboard:
+    def get(self):
+        layouts = [x for x in (getopt("input:kb_layout") or "us").split(",") if x]
+        names = dict((v, k) for k, v in LAYOUTS)
+        opts = getopt("input:kb_options") or ""
+        return {"layouts": [[names.get(l, l), l] for l in layouts], "available": [[n, v] for n, v in LAYOUTS if v not in layouts],
+                "switchKeys": [[n, v] for n, v in SWITCH_KEYS], "switchKey": next((v for _, v in SWITCH_KEYS if v in opts), None),
+                "repeatDelay": getopt("input:repeat_delay"), "repeatRate": getopt("input:repeat_rate")}
+
+    def set(self, key, value):
+        if key == "layouts":                       # список кодів у новому порядку
+            ST.set_hypr("input:kb_layout", ",".join(value))
+        elif key == "switchKey":
+            opts = [o for o in (getopt("input:kb_options") or "").split(",") if o and not o.startswith("grp:")]
+            opts.insert(0, value)
+            if value == "grp:caps_toggle" and "grp_led:caps" not in opts: opts.append("grp_led:caps")
+            if value != "grp:caps_toggle": opts = [o for o in opts if o != "grp_led:caps"]
+            ST.set_hypr("input:kb_options", ",".join(opts))
+        elif key in ("repeatDelay", "repeatRate"):
+            ST.set_hypr("input:repeat_delay" if key == "repeatDelay" else "input:repeat_rate", int(value))
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "cheatsheet":
+            spawn([f"{SC}/keybinds.sh"])
+
+
+# ───────────────────────── Миша й тачпад ─────────────────────────
+MOUSE_OPTS = ["input:natural_scroll", "input:follow_mouse", "input:touchpad:natural_scroll", "input:touchpad:tap_to_click",
+              "input:touchpad:disable_while_typing", "input:touchpad:clickfinger_behavior", "input:touchpad:scroll_factor"]
+
+
+@page("mouse")
+class Mouse:
+    def get(self):
+        try:
+            mice = [m["name"] for m in json.loads(run(["hyprctl", "devices", "-j"]))["mice"]]
+        except Exception:
+            mice = []
+        devs = []
+        for name in sorted(set(ST.d["devices"]) | set(mice)):
+            if name.startswith("claude-vinput"):
+                continue                      # віртуальний пристрій тестів
+            pretty = ("Тачпад" if "touchpad" in name else "Тачпад (режим миші)" if name.startswith("elan")
+                      else name.replace("-mouse", "").replace("-", " "))
+            devs.append({"name": name, "title": pretty, "connected": name in mice, "touchpad": "touchpad" in name,
+                         "sensitivity": ST.d["devices"].get(name, 0.0)})
+        return {"devices": devs, "opts": {k: getopt(k) for k in MOUSE_OPTS}}
+
+    def set(self, key, value):
+        if key.startswith("sens."):
+            name, v = key[5:], round(float(value), 2)
+            ST.d["devices"][name] = v; ST.save()
+            hypr_eval(f"hl.device({lua({'name': name, 'sensitivity': v})})")
+        elif key.startswith("opt.") and key[4:] in MOUSE_OPTS:
+            k = key[4:]
+            v = round(float(value), 2) if k.endswith("scroll_factor") else int(value) if k.endswith("follow_mouse") else bool(value)
+            ST.set_hypr(k, v)
+        else:
+            raise KeyError(key)
+        return self.get()
+
+
+# ───────────────────────── Про систему ─────────────────────────
+@page("about")
+class About:
+    def get(self):
+        import platform, socket
+        osr = dict(re.findall(r'^(\w+)="?(.*?)"?$', open("/etc/os-release").read(), re.M))
+        cpu = (re.search(r"model name\s*:\s*(.+)", open("/proc/cpuinfo").read()) or [None, "?"])[1]
+        mem = int(re.search(r"MemTotal:\s+(\d+)", open("/proc/meminfo").read()).group(1)) / 1024 / 1024
+        gpu = [re.sub(r".*: ", "", l) for l in run("lspci | grep -E 'VGA|3D|Display'", shell=True).splitlines()]
+        du = shutil.disk_usage(H)
+        try:
+            model = open("/sys/class/dmi/id/product_version").read().strip()
+        except Exception:
+            model = ""
+        hv = run(["hyprctl", "version"]).split("\n")[0].split(" built")[0]
+        return {"host": socket.gethostname(), "model": model or osr.get("PRETTY_NAME", ""),
+                "rows": [["Операційна система", osr.get("PRETTY_NAME", "Linux"), "deployed_code"], ["Робоче середовище", hv, "desktop_windows"],
+                         ["Ядро", platform.release(), "terminal"], ["Процесор", cpu, "memory"], ["Пам'ять", f"{mem:.1f} ГБ", "memory_alt"],
+                         ["Графіка", ", ".join(gpu) or "?", "developer_board"]],
+                "disk": [round((du.total - du.free) / 1e9), round(du.total / 1e9)]}
+
+    def call(self, key, value=None):
+        if key == "gnome":
+            spawn([f"{SC}/settings.sh"])
+        elif key == "resetAll":
+            ST.reset(); toast("Усі зміни скинуто")
+
+
+# ───────────────────────── цикл ─────────────────────────
+def handle(req):
+    rid = req.get("id")
+    try:
+        pg = PAGES[req["page"]]
+        op = req.get("op", "get")
+        if op == "get":
+            res = pg.get()
+        elif op == "set":
+            res = pg.set(req["key"], req.get("value"))
+        elif op == "call":
+            res = pg.call(req["key"], req.get("value"))
+        else:
+            raise ValueError("невідома операція " + op)
+        send({"id": rid, "ok": True, "result": res})
+    except Exception as e:
+        traceback.print_exc(file=sys.stderr)
+        send({"id": rid, "ok": False, "error": f"{type(e).__name__}: {e}"})
+
+
+def main():
+    send({"event": "ready", "data": sorted(PAGES)})
+    workers = []
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except ValueError:
+            continue
+        # кожен запит — у своєму потоці: повільні дії (nmcli, upower) не блокують інші
+        t = threading.Thread(target=handle, args=(req,))
+        t.start(); workers.append(t)
+        workers[:] = [w for w in workers if w.is_alive()]
+    for w in workers:      # stdin закрито — дочекатися незавершених відповідей
+        w.join()
+
+
+if __name__ == "__main__":
+    main()

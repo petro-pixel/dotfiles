@@ -33,6 +33,7 @@ Singleton {
     property color tertiaryContainer:       col("tertiary_container", "#533F00")
     property color tertiaryContainerFg:     col("on_tertiary_container", "#F3E7CA")
     property color surface:                 col("surface", "#130B0A")
+    property color surfaceContainerLow:     col("surface_container_low", "#1A1110")
     property color surfaceContainer:        col("surface_container", "#211615")
     property color surfaceContainerHigh:    col("surface_container_high", "#2D201E")
     property color surfaceContainerHighest: col("surface_container_highest", "#382A28")

@@ -12,6 +12,7 @@ import qs.session
 import qs.lock
 import qs.gamecenter
 import qs.services
+import qs.settings
 
 ShellRoot {
     id: shell
@@ -29,6 +30,7 @@ ShellRoot {
     Launcher {}
     PowerMenu {}
     Lock {}
+    Settings {}
     GameCenter {}
 
     // qs ipc call bar toggle|show|hide   (напр. board.py present on/off)

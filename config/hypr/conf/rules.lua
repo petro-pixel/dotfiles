@@ -96,3 +96,7 @@ hl.window_rule({ name = "soundpad", match = { class = "^(ua.pixel.Soundpad)$" },
 -- Ігровий центр (gamecenter.py) — бічна панель зліва
 hl.layer_rule({ name = "blur-gamecenter", match = { namespace = "gamecenter" }, blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ name = "anim-gamecenter", match = { namespace = "gamecenter" }, animation = "slide left" })
+
+-- Налаштування на QML (Quickshell FloatingWindow): плаваюче вікно по центру
+hl.window_rule({ name = "qs-settings", match = { class = "^(org.quickshell)$", title = "^(Налаштування)$" },
+    float = true, center = true, size = { "1040", "720" } })
