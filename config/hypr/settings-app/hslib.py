@@ -56,7 +56,7 @@ def getopt(key):
         if k in d:
             return d[k]
     if "css" in d:
-        return int(str(d["css"])[0]) if d["css"] else 0
+        return int(str(d["css"]).split()[0]) if d["css"] else 0     # «10 10 10 10» → 10 (раніше брався лише перший символ)
     return None
 
 
@@ -337,3 +337,21 @@ LAYOUTS = [("Англійська (США)", "us"), ("Українська", "ua
 SWITCH_KEYS = [("Caps Lock", "grp:caps_toggle"), ("Alt + Shift", "grp:alt_shift_toggle"),
                ("Win + Пробіл", "grp:win_space_toggle"), ("Ctrl + Shift", "grp:ctrl_shift_toggle"),
                ("Правий Alt", "grp:toggle")]
+
+
+# ── Екран: монітори (monitors.py і його settings.json) ──
+MONPY = f"{HY}/monitors/monitors.py"
+MONSET = f"{HY}/monitors/settings.json"
+
+
+def mon_settings():
+    try:
+        return json.load(open(MONSET))
+    except Exception:
+        return {}
+
+
+def mon_settings_set(k, v):
+    d = mon_settings(); d[k] = v
+    os.makedirs(os.path.dirname(MONSET), exist_ok=True)
+    json.dump(d, open(MONSET, "w"), ensure_ascii=False, indent=2)

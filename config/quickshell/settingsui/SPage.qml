@@ -13,6 +13,12 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
 
+    // коліщатко: нормальний крок (типовий у Flickable надто повільний), тачпад — плавно як є
+    WheelHandler {
+        acceptedDevices: PointerDevice.Mouse
+        onWheel: e => root.contentY = Math.max(0, Math.min(root.contentHeight - root.height, root.contentY - e.angleDelta.y * 1.4))
+    }
+
     ColumnLayout {
         id: col
         width: Math.min(root.width - 56, 720)

@@ -658,23 +658,6 @@ class AppearancePage(Page):
 
 
 # ── Екран ──
-MONPY = f"{HY}/monitors/monitors.py"
-MONSET = f"{HY}/monitors/settings.json"
-
-
-def mon_settings():
-    try:
-        return json.load(open(MONSET))
-    except Exception:
-        return {}
-
-
-def mon_settings_set(k, v):
-    d = mon_settings(); d[k] = v
-    os.makedirs(os.path.dirname(MONSET), exist_ok=True)
-    json.dump(d, open(MONSET, "w"), ensure_ascii=False, indent=2)
-
-
 class LayoutArea(Gtk.DrawingArea):
     """Схема моніторів: перетягнути прямокутник мишею, при відпусканні прилипає до сусіда."""
     def __init__(self, mons, on_change):
@@ -1392,6 +1375,169 @@ class StartupPage(Page):
 
     def toggle(self, i, on):
         tray_toggle(i, on); self.toast("Збережено")
+
+
+# ── Клавіші ──
+KEYNAMES = {"SUPER": "Win", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt", "Return": "Enter", "slash": "/",
+            "Escape": "Esc", "space": "Пробіл", "Tab": "Tab", "left": "←", "right": "→", "up": "↑", "down": "↓",
+            "Print": "PrtSc", "comma": ",", "period": ".", "minus": "−", "equal": "=", "grave": "`"}
+KEYREMAP_FILE = f"{HY}/conf/keyremap.lua"
+MODS = {"SUPER": 64, "CTRL": 4, "ALT": 8, "SHIFT": 1}
+MOD_KEYS = {"Super_L", "Super_R", "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
+            "Meta_L", "Meta_R", "ISO_Level3_Shift", "Hyper_L", "Hyper_R", "Caps_Lock", "ISO_Next_Group"}
+
+
+def read_remap():
+    try:
+        return dict(re.findall(r'\["(.+?)"\]\s*=\s*"(.*?)"', open(KEYREMAP_FILE).read()))
+    except OSError:
+        return {}
+
+
+def write_remap(d):
+    lines = ["-- Згенеровано програмою «Налаштування → Гарячі клавіші». Скинути: видали цей файл.",
+             "KEYREMAP = {"]
+    lines += [f'    ["{k}"] = "{v}",' for k, v in sorted(d.items())]
+    lines.append("}")
+    open(KEYREMAP_FILE, "w").write("\n".join(lines) + "\n")
+
+
+def show_keys(key):
+    return " + ".join(KEYNAMES.get(k, k) for k in key.split(" + "))
+
+
+def combo_mask(key):
+    parts = key.split(" + ")
+    return sum(MODS.get(p.upper(), 0) for p in parts[:-1]), parts[-1].lower()
+
+
+class KeysPage(Page):
+    title, icon = "Гарячі клавіші", "preferences-desktop-keyboard-shortcuts-symbolic"
+
+    def build(self):
+        cats = {}
+        self.remap = read_remap()
+        try:
+            for m in re.finditer(r'\["(.+?)"\]\s*=\s*"(.+?)"', open(f"{HY}/conf/binds-desc.lua").read()):
+                key, desc = m.group(1), m.group(2).split("|")
+                cats.setdefault(desc[0], []).append((key, desc))
+        except Exception:
+            pass
+        g = group(None, "Клікни на дію, щоб змінити клавіші. Змінені позначені крапкою.")
+        self.add(g)
+        for cat, items in cats.items():
+            g = group(cat)
+            for key, desc in items:
+                text = desc[1] if len(desc) > 1 else desc[0]
+                editable = len(desc) <= 2 and "mouse" not in key
+                cur = self.remap.get(key, key)
+                shown = desc[2] if len(desc) > 2 else show_keys(cur)
+                r = Adw.ActionRow(title=GLib.markup_escape_text(text), activatable=editable)
+                box = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
+                if key in self.remap:
+                    dot = Gtk.Label(label="●"); dot.add_css_class("accent"); box.append(dot)
+                for k in shown.split(" + "):
+                    l = Gtk.Label(label=k); l.add_css_class("keycap"); box.append(l)
+                r.add_suffix(box)
+                if editable:
+                    r.connect("activated", lambda _r, k=key, t=text: self.edit(k, t))
+                g.add(r)
+            self.add(g)
+        g = group()
+        if self.remap:
+            g.add(action("Скинути всі зміни клавіш", None, self.reset_all, "edit-undo-symbolic"))
+        g.add(action("Редагувати клавіші вручну", "conf/keybinds.lua", lambda: spawn(["xdg-open", f"{HY}/conf/keybinds.lua"]),
+                     "document-edit-symbolic"))
+        self.add(g)
+
+    def reset_all(self):
+        write_remap({}); run(["hyprctl", "reload"]); self.refresh(); self.toast("Клавіші скинуто")
+
+    # ── запис нової комбінації ──
+    def edit(self, key, text):
+        self.cap = None
+        dlg = Adw.AlertDialog(heading="Нова комбінація",
+                              body=f"Натисни нові клавіші для «{text}».\nEsc — скасувати.")
+        dlg.add_response("cancel", "Скасувати")
+        if key in self.remap:
+            dlg.add_response("default", f"Як було ({show_keys(key)})")
+        dlg.add_response("save", "Зберегти")
+        dlg.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_response_enabled("save", False)
+        dlg.set_close_response("cancel")
+        lbl = Gtk.Label(label="…"); lbl.add_css_class("title-2"); lbl.set_margin_top(6)
+        dlg.set_extra_child(lbl)
+        ctl = Gtk.EventControllerKey(); ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        ctl.connect("key-pressed", self.on_key, dlg, lbl, key)
+        dlg.add_controller(ctl)
+        # Hyprland не перехоплює клавіші, поки відкрите вікно (+ запобіжник на 30 с)
+        run(["hyprctl", "dispatch", 'hl.dsp.submap("keycapture")'])
+        spawn("sleep 30; hyprctl submap | grep -q keycapture && hyprctl dispatch 'hl.dsp.submap(\"reset\")'")
+        dlg.connect("response", self.on_response, key)
+        dlg.present(self.win)
+
+    def on_key(self, ctl, keyval, keycode, state, dlg, lbl, key):
+        name = Gdk.keyval_name(keyval) or ""
+        if name in MOD_KEYS:
+            return True
+        mods = []
+        if state & Gdk.ModifierType.SUPER_MASK: mods.append("SUPER")
+        if state & Gdk.ModifierType.CONTROL_MASK: mods.append("CTRL")
+        if state & Gdk.ModifierType.ALT_MASK: mods.append("ALT")
+        if state & Gdk.ModifierType.SHIFT_MASK: mods.append("SHIFT")
+        if name == "Escape" and not mods:
+            dlg.close(); return True
+        # клавіша з першої розкладки без Shift (щоб не було «exclam» чи кирилиці)
+        base = keyval
+        ok, keys, vals = self.win.get_display().map_keycode(keycode)
+        if ok:
+            for k, v in zip(keys, vals):
+                if k.group == 0 and k.level == 0:
+                    base = v; break
+        kn = Gdk.keyval_name(Gdk.keyval_to_lower(base)) or name
+        kn = kn.upper() if len(kn) == 1 else {"Left": "left", "Right": "right", "Up": "up", "Down": "down"}.get(kn, kn)
+        combo = " + ".join(mods + [kn])
+        lbl.set_label(show_keys(combo))
+        clash = self.conflict(combo, key)
+        if clash:
+            dlg.set_body(f"Ця комбінація вже зайнята: {clash}.\nНатисни іншу або Esc.")
+            dlg.set_response_enabled("save", False); self.cap = None
+        else:
+            dlg.set_body("Зберегти цю комбінацію?")
+            dlg.set_response_enabled("save", True); self.cap = combo
+        return True
+
+    def conflict(self, combo, key):
+        mask, k = combo_mask(combo)
+        own = combo_mask(self.remap.get(key, key))
+        if (mask, k) == own:
+            return None
+        try:
+            binds = json.loads(run(["hyprctl", "binds", "-j"]) or "[]")
+        except ValueError:
+            binds = []
+        for bd in binds:
+            if bd.get("submap") not in ("", None): continue
+            if bd.get("modmask") == mask and str(bd.get("key", "")).lower() == k:
+                d = bd.get("description") or ""
+                return d.split("|")[1] if "|" in d else (d or bd.get("arg") or "інша дія")
+        return None
+
+    def on_response(self, dlg, resp, key):
+        run(["hyprctl", "dispatch", 'hl.dsp.submap("reset")'])
+        if resp == "save" and self.cap:
+            if self.cap == key: self.remap.pop(key, None)
+            else: self.remap[key] = self.cap
+        elif resp == "default":
+            self.remap.pop(key, None)
+        else:
+            return
+        write_remap(self.remap)
+        run(["hyprctl", "reload"])
+        self.refresh(); self.toast("Клавіші змінено")
+
+
+# ── Програми типово ──
 
 
 class DefaultAppsPage(Page):

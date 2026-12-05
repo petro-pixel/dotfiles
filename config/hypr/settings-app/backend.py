@@ -432,6 +432,135 @@ class Phone:
             spawn(["kdeconnect-app"])
 
 
+# ───────────────────────── Вигляд ─────────────────────────
+LOOK_OPTS = ["general:gaps_in", "general:gaps_out", "general:border_size", "decoration:rounding",
+             "decoration:inactive_opacity", "decoration:dim_inactive", "animations:enabled",
+             "decoration:blur:enabled", "decoration:blur:size", "decoration:blur:passes", "decoration:shadow:enabled"]
+
+
+@page("appearance")
+class Appearance:
+    def get(self):
+        walls = sorted(f for f in os.listdir(WALLS) if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))) if os.path.isdir(WALLS) else []
+        try:
+            cur = json.load(open(f"{HY}/colors.json")).get("wallpaper", "")
+        except Exception:
+            cur = ""
+        return {"folder": WALLS, "walls": [f"{WALLS}/{f}" for f in walls], "current": cur,
+                "scheme": (open(SCHEME).read().strip() if os.path.exists(SCHEME) else "") or "expressive",
+                "auto": read_kv(WALL_AUTO, {"MODE": "off", "INTERVAL": "60"}),
+                "opts": {k: getopt(k) for k in LOOK_OPTS}}
+
+    def theme(self, wall):
+        r = subprocess.run([f"{SC}/matyou.py", wall], capture_output=True)
+        toast("Тема оновлена" if r.returncode == 0 else "Помилка генерації теми")
+
+    def set(self, key, value):
+        if key == "wall":
+            toast("Генерую тему…"); self.theme(value)
+        elif key == "scheme":
+            open(SCHEME, "w").write(value + "\n")
+            cur = self.get()["current"]
+            if cur: toast("Генерую тему…"); self.theme(cur)
+        elif key.startswith("auto."):
+            wa = read_kv(WALL_AUTO, {"MODE": "off", "INTERVAL": "60"}); wa[key[5:]] = str(value)
+            write_kv(WALL_AUTO, wa, "# Автозміна шпалер (scripts/wallpaper-auto.sh; змінюється в «Налаштування → Вигляд»)\n"
+                                    "# MODE: off | interval (кожні INTERVAL хв) | daytime (світлі вдень 7–19, темні ввечері)\n")
+            toast("Збережено")
+        elif key.startswith("opt.") and key[4:] in LOOK_OPTS:
+            k = key[4:]
+            v = bool(value) if isinstance(value, bool) else (round(float(value), 2) if k.endswith("opacity") else int(value))
+            ST.set_hypr(k, v)
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "changeNow":
+            toast("Генерую тему…"); subprocess.run([f"{SC}/wallpaper-auto.sh", "now"]); return self.get()
+        if key == "reset":
+            ST.reset("general:", "decoration:", "animations:"); toast("Вигляд скинуто"); return self.get()
+        if key == "folder":
+            spawn(["xdg-open", WALLS])
+
+
+# ───────────────────────── Екран ─────────────────────────
+INTERNAL = ("eDP", "LVDS", "DSI")
+
+
+def mon_spec(m):
+    return {"output": m["name"], "mode": f"{m['width']}x{m['height']}@{m['refreshRate']:.2f}",
+            "position": f"{m['x']}x{m['y']}", "scale": m["scale"], "transform": m.get("transform", 0)}
+
+
+@page("display")
+class Display:
+    def get(self):
+        try:
+            mons = json.loads(run(["hyprctl", "monitors", "-j"]))
+        except Exception:
+            mons = []
+        out = []
+        for m in mons:
+            modes = list(dict.fromkeys(x.replace("Hz", "") for x in m.get("availableModes", [])))
+            spec = mon_spec(m)
+            if spec["mode"] not in modes: modes.insert(0, spec["mode"])
+            ddc = f"{HY}/monitors/ddc-{m['name']}"
+            out.append({**spec, "title": f"{m.get('make', '')} {m.get('model', '')}".strip() or m["name"],
+                        "description": m.get("description", ""), "internal": m["name"].startswith(INTERNAL),
+                        "width": m["width"], "height": m["height"], "x": m["x"], "y": m["y"],
+                        "modes": modes, "ddc": float(open(ddc).read()) if os.path.exists(ddc) else -1})
+        ms = mon_settings()
+        try:
+            br = int(run(["brightnessctl", "g"])) * 100 / int(run(["brightnessctl", "m"]))
+        except ValueError:
+            br = -1
+        return {"monitors": out, "walls": ms.get("walls", "same"), "split": ms.get("split_workspaces", True),
+                "brightness": round(br), "nightlight": run([f"{SC}/nightlight.sh", "active"]) == "true"}
+
+    def set(self, key, value):
+        if key == "brightness":
+            run(["brightnessctl", "-q", "set", f"{int(value)}%"])
+        elif key == "nightlight":
+            run([f"{SC}/nightlight.sh", "on" if value else "off"])
+        elif key == "split":
+            mon_settings_set("split_workspaces", bool(value))
+            if value: spawn([MONPY, "split"])
+        elif key == "walls":
+            if value == "own":
+                f = run(["zenity", "--file-selection", f"--filename={WALLS}/", "--title=Шпалери для другого екрана",
+                         "--file-filter=Зображення | *.jpg *.jpeg *.png *.webp"])
+                if not f:
+                    return self.get()
+                mon_settings_set("wall_ext", f)
+            mon_settings_set("walls", value); spawn([MONPY, "walls"])
+        elif key.startswith("ddc."):
+            spawn([MONPY, "brightness", key[4:], str(int(value))])
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        # пробне застосування / залишити / повернути (QML показує картку з відліком 15 с)
+        if key == "preview":
+            for n in value:
+                hypr_eval(f"hl.monitor({lua(n)})")
+        elif key == "revert":
+            for o in value:
+                hypr_eval(f"hl.monitor({lua(o)})")
+        elif key == "keep":
+            prof = mon_settings().get("profiles", {})
+            for n in value["specs"]:
+                ST.d["monitors"][n["output"]] = {k: v for k, v in n.items() if k != "output"}
+                if value.get("layout") and not n["output"].startswith(INTERNAL):
+                    prof[value["desc"].get(n["output"]) or n["output"]] = {"mode": "custom"}   # демон не перезаписує
+            if value.get("layout"):
+                mon_settings_set("profiles", prof)
+            ST.save(); spawn([MONPY, "walls"]); toast("Збережено")
+        import time; time.sleep(0.6)
+        return self.get()
+
+
 # ───────────────────────── цикл ─────────────────────────
 def handle(req):
     rid = req.get("id")

@@ -15,9 +15,9 @@ Scope {
     // [id, назва, іконка, файл сторінки або "" — ще у старій програмі]
     readonly property var sections: [
         ["Підключення", [["network", "Wi‑Fi", "wifi", "NetworkPage"], ["bluetooth", "Bluetooth", "bluetooth", "BluetoothPage"], ["phone", "Телефон", "smartphone", "PhonePage"]]],
-        ["Пристрої", [["sound", "Звук", "volume_up", "SoundPage"], ["display", "Екран", "desktop_windows", ""], ["keyboard", "Клавіатура", "keyboard", "KeyboardPage"],
+        ["Пристрої", [["sound", "Звук", "volume_up", "SoundPage"], ["display", "Екран", "desktop_windows", "DisplayPage"], ["keyboard", "Клавіатура", "keyboard", "KeyboardPage"],
                       ["mouse", "Миша й тачпад", "mouse", "MousePage"], ["power", "Живлення", "battery_full", "PowerPage"]]],
-        ["Робочий стіл", [["appearance", "Вигляд", "palette", ""], ["panel", "Панель", "dock_to_bottom", "PanelPage"],
+        ["Робочий стіл", [["appearance", "Вигляд", "palette", "AppearancePage"], ["panel", "Панель", "dock_to_bottom", "PanelPage"],
                           ["notifications", "Сповіщення", "notifications", "NotificationsPage"], ["startup", "Автозапуск", "rocket_launch", "StartupPage"],
                           ["keys", "Гарячі клавіші", "keyboard_command_key", ""], ["defaultapps", "Програми типово", "apps", "DefaultAppsPage"]]],
         ["Система", [["users", "Користувач і час", "person", ""], ["about", "Про систему", "info", "AboutPage"]]]
