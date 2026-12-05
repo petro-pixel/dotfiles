@@ -19,8 +19,8 @@ Scope {
                       ["mouse", "Миша й тачпад", "mouse", "MousePage"], ["power", "Живлення", "battery_full", "PowerPage"]]],
         ["Робочий стіл", [["appearance", "Вигляд", "palette", "AppearancePage"], ["panel", "Панель", "dock_to_bottom", "PanelPage"],
                           ["notifications", "Сповіщення", "notifications", "NotificationsPage"], ["startup", "Автозапуск", "rocket_launch", "StartupPage"],
-                          ["keys", "Гарячі клавіші", "keyboard_command_key", ""], ["defaultapps", "Програми типово", "apps", "DefaultAppsPage"]]],
-        ["Система", [["users", "Користувач і час", "person", ""], ["about", "Про систему", "info", "AboutPage"]]]
+                          ["keys", "Гарячі клавіші", "keyboard_command_key", "KeysPage"], ["defaultapps", "Програми типово", "apps", "DefaultAppsPage"]]],
+        ["Система", [["users", "Користувач і час", "person", "UsersPage"], ["about", "Про систему", "info", "AboutPage"]]]
     ]
     function entry(id) { for (const s of sections) for (const e of s[1]) if (e[0] === id) return e; return null }
     function show(id) {

@@ -355,3 +355,86 @@ def mon_settings_set(k, v):
     d = mon_settings(); d[k] = v
     os.makedirs(os.path.dirname(MONSET), exist_ok=True)
     json.dump(d, open(MONSET, "w"), ensure_ascii=False, indent=2)
+
+
+# ── Гарячі клавіші: перепризначення (conf/keyremap.lua) ──
+KEYNAMES = {"SUPER": "Win", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt", "Return": "Enter", "slash": "/",
+            "Escape": "Esc", "space": "Пробіл", "Tab": "Tab", "left": "←", "right": "→", "up": "↑", "down": "↓",
+            "Print": "PrtSc", "comma": ",", "period": ".", "minus": "−", "equal": "=", "grave": "`"}
+
+
+KEYREMAP_FILE = f"{HY}/conf/keyremap.lua"
+
+
+MODS = {"SUPER": 64, "CTRL": 4, "ALT": 8, "SHIFT": 1}
+
+
+MOD_KEYS = {"Super_L", "Super_R", "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
+            "Meta_L", "Meta_R", "ISO_Level3_Shift", "Hyper_L", "Hyper_R", "Caps_Lock", "ISO_Next_Group"}
+
+
+def read_remap():
+    try:
+        return dict(re.findall(r'\["(.+?)"\]\s*=\s*"(.*?)"', open(KEYREMAP_FILE).read()))
+    except OSError:
+        return {}
+
+
+def write_remap(d):
+    lines = ["-- Згенеровано програмою «Налаштування → Гарячі клавіші». Скинути: видали цей файл.",
+             "KEYREMAP = {"]
+    lines += [f'    ["{k}"] = "{v}",' for k, v in sorted(d.items())]
+    lines.append("}")
+    open(KEYREMAP_FILE, "w").write("\n".join(lines) + "\n")
+
+
+def show_keys(key):
+    return " + ".join(KEYNAMES.get(k, k) for k in key.split(" + "))
+
+
+def combo_mask(key):
+    parts = key.split(" + ")
+    return sum(MODS.get(p.upper(), 0) for p in parts[:-1]), parts[-1].lower()
+
+
+# ── Користувач і час ──
+CLOCK_24 = ("{:%H:%M}", "{:%A, %d %B %Y  %H:%M}")
+
+
+CLOCK_12 = ("{:%I:%M %p}", "{:%A, %d %B %Y  %I:%M %p}")
+
+
+def accounts_user():
+    out = run(["gdbus", "call", "--system", "--dest", "org.freedesktop.Accounts", "--object-path",
+               "/org/freedesktop/Accounts", "--method", "org.freedesktop.Accounts.FindUserByName", os.environ.get("USER", "")])
+    m = re.search(r"'(/org/freedesktop/Accounts/User\d+)'", out)
+    return m.group(1) if m else None
+
+
+def accounts_call(method, arg):
+    u = accounts_user()
+    if not u: return False
+    r = subprocess.run(["gdbus", "call", "--system", "--dest", "org.freedesktop.Accounts", "--object-path", u,
+                        "--method", f"org.freedesktop.Accounts.User.{method}", arg], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+def set_clock_format(v):
+    """24/12 год: Waybar, панель і екран блокування Quickshell (clock24), hyprlock."""
+    f, alt = CLOCK_12 if v == "12" else CLOCK_24
+    if os.path.exists(WAYBAR):
+        c = json.load(open(WAYBAR))
+        c.setdefault("clock", {}).update({"format": f, "format-alt": alt})
+        if not os.path.exists(WAYBAR + ".orig"):
+            shutil.copy(WAYBAR, WAYBAR + ".orig")
+        json.dump(c, open(WAYBAR, "w"), ensure_ascii=False, indent=2)
+        run(["pkill", "-SIGUSR2", "-x", "waybar"])
+    q = json.load(open(QS_CFG)) if os.path.exists(QS_CFG) else {}
+    q["clock24"] = v != "12"
+    os.makedirs(os.path.dirname(QS_CFG), exist_ok=True)
+    json.dump(q, open(QS_CFG, "w"), ensure_ascii=False, indent=2)
+    lock = f"{HY}/hyprlock.conf"
+    if os.path.exists(lock):
+        s = open(lock).read()
+        s = re.sub(r"(text = cmd\[update:1000\] date \+)%[HI]", r"\g<1>" + ("%I" if v == "12" else "%H"), s)
+        open(lock, "w").write(s)

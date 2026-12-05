@@ -561,6 +561,110 @@ class Display:
         return self.get()
 
 
+# ───────────────────────── Гарячі клавіші ─────────────────────────
+@page("keys")
+class Keys:
+    def get(self):
+        remap = read_remap()
+        cats = {}
+        try:
+            for m in re.finditer(r'\["(.+?)"\]\s*=\s*"(.+?)"', open(f"{HY}/conf/binds-desc.lua").read()):
+                key, desc = m.group(1), m.group(2).split("|")
+                cur = remap.get(key, key)
+                cats.setdefault(desc[0], []).append({
+                    "key": key, "text": desc[1] if len(desc) > 1 else desc[0],
+                    # третє поле — «як показати» (напр. «Клавіша Copilot»); порожнє = звичайна комбінація
+                    "editable": (len(desc) <= 2 or not desc[2]) and "mouse" not in key and not any(c in key for c in "…←/"), "changed": key in remap,
+                    "shown": (desc[2] if len(desc) > 2 and desc[2] else show_keys(cur)).split(" + ")})
+        except Exception:
+            pass
+        return {"cats": [[c, items] for c, items in cats.items()], "changed": len(remap)}
+
+    def conflict(self, combo, key):
+        mask, k = combo_mask(combo)
+        if (mask, k) == combo_mask(read_remap().get(key, key)):
+            return None
+        try:
+            binds = json.loads(run(["hyprctl", "binds", "-j"]) or "[]")
+        except ValueError:
+            binds = []
+        for bd in binds:
+            if bd.get("submap") not in ("", None): continue
+            if bd.get("modmask") == mask and str(bd.get("key", "")).lower() == k:
+                d = bd.get("description") or ""
+                return d.split("|")[1] if "|" in d else (d or bd.get("arg") or "інша дія")
+        return None
+
+    def set(self, key, value):          # key = комбінація з keybinds.lua, value = нова | None (як було)
+        remap = read_remap()
+        if value is None or value == key: remap.pop(key, None)
+        else: remap[key] = value
+        write_remap(remap); run(["hyprctl", "reload"]); toast("Клавіші змінено")
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "capture":            # Hyprland не перехоплює клавіші, поки йде запис (+ запобіжник 30 с)
+            if value:
+                run(["hyprctl", "dispatch", 'hl.dsp.submap("keycapture")'])
+                spawn("sleep 30; hyprctl submap | grep -q keycapture && hyprctl dispatch 'hl.dsp.submap(\"reset\")'")
+            else:
+                run(["hyprctl", "dispatch", 'hl.dsp.submap("reset")'])
+            return None
+        if key == "check":
+            return {"conflict": self.conflict(value["combo"], value["key"]), "shown": show_keys(value["combo"]).split(" + ")}
+        if key == "resetAll":
+            write_remap({}); run(["hyprctl", "reload"]); toast("Клавіші скинуто"); return self.get()
+        if key == "editFile":
+            spawn(["xdg-open", f"{HY}/conf/keybinds.lua"])
+
+
+# ───────────────────────── Користувач і час ─────────────────────────
+@page("users")
+class Users:
+    def td(self, p):
+        return run(["timedatectl", "show", "-p", p, "--value"])
+
+    def get(self):
+        user = os.environ.get("USER", "")
+        name = (run(["getent", "passwd", user]).split(":") + [""] * 5)[4].split(",")[0]
+        icon = f"/var/lib/AccountsService/icons/{user}"
+        q = json.load(open(QS_CFG)) if os.path.exists(QS_CFG) else {}
+        return {"user": user, "name": name, "avatar": icon if os.path.exists(icon) else "",
+                "avatarStamp": int(os.path.getmtime(icon)) if os.path.exists(icon) else 0,
+                "ntp": self.td("NTP") == "yes", "timezone": self.td("Timezone"),
+                "zones": run(["timedatectl", "list-timezones"]).split("\n"), "clock24": q.get("clock24", True)}
+
+    def set(self, key, value):
+        if key == "name":
+            toast("Ім'я змінено" if accounts_call("SetRealName", value) else "Не вдалося змінити ім'я")
+        elif key in ("ntp", "timezone"):
+            args = ["set-ntp", "true" if value else "false"] if key == "ntp" else ["set-timezone", value]
+            r = subprocess.run(["timedatectl"] + args, capture_output=True, text=True)
+            toast("Збережено" if r.returncode == 0 else "Не вдалося (потрібен пароль?)")
+        elif key == "clock":
+            set_clock_format(value); toast("Збережено")
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "avatar":
+            f = run(["zenity", "--file-selection", "--title=Фото користувача", "--file-filter=Зображення | *.jpg *.jpeg *.png *.webp"])
+            if not f:
+                return self.get()
+            face = f"{H}/.face"
+            r = subprocess.run(["magick", f, "-auto-orient", "-resize", "512x512^", "-gravity", "center",
+                                "-extent", "512x512", f"png:{face}"], capture_output=True)
+            if r.returncode != 0:
+                toast("Не вдалося відкрити зображення")
+            elif accounts_call("SetIconFile", face):
+                toast("Фото змінено")
+            else:
+                toast("Збережено в ~/.face (AccountsService не прийняв)")
+            import time; time.sleep(0.5)
+            return self.get()
+
+
 # ───────────────────────── цикл ─────────────────────────
 def handle(req):
     rid = req.get("id")
