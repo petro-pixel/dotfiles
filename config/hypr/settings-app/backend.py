@@ -313,6 +313,125 @@ class About:
             ST.reset(); toast("Усі зміни скинуто")
 
 
+# ───────────────────────── Звук (те, чого немає в Pipewire-сервісі Quickshell) ─────────────────────────
+BT_NAMES = {"a2dp-sink": "Якісний звук (A2DP)", "a2dp-sink-sbc": "Якісний звук (SBC)",
+            "a2dp-sink-sbc_xq": "Якісний звук (SBC-XQ)", "a2dp-sink-aac": "Якісний звук (AAC)",
+            "a2dp-sink-aptx": "Якісний звук (aptX)", "a2dp-sink-ldac": "Якісний звук (LDAC)",
+            "headset-head-unit": "Гарнітура з мікрофоном (mSBC)",
+            "headset-head-unit-cvsd": "Гарнітура з мікрофоном (CVSD, гірше)", "off": "Вимкнено"}
+SOUNDS = f"{HY}/sounds.conf"
+
+
+@page("sound")
+class Sound:
+    def bt(self):
+        try:
+            data = json.loads(run(["pw-dump"]) or "[]")
+        except Exception:
+            return []
+        out = []
+        for o in data:
+            info = o.get("info") or {}
+            props = info.get("props") or {}
+            if not o.get("type", "").endswith(":Device") or props.get("device.api") != "bluez5":
+                continue
+            prm = info.get("params") or {}
+            cur = ((prm.get("Profile") or [{}])[0]).get("name", "")
+            profs = [[BT_NAMES.get(x.get("name"), x.get("name")), x.get("index")] for x in prm.get("EnumProfile") or []
+                     if x.get("available") != "no"]
+            out.append({"id": o["id"], "name": props.get("device.description") or "Bluetooth-навушники",
+                        "current": next((i for n, i in [(x.get("name"), x.get("index")) for x in prm.get("EnumProfile") or []] if n == cur), None),
+                        "profiles": profs})
+        return out
+
+    def get(self):
+        snd = read_kv(SOUNDS, {"ENABLED": "1", "VOLUME": "0.6"})
+        return {"bt": self.bt(), "sounds": snd["ENABLED"] == "1", "soundsVolume": float(snd["VOLUME"])}
+
+    def set(self, key, value):
+        if key.startswith("btProfile."):
+            run(["wpctl", "set-profile", key.split(".")[1], str(value)])
+            import time; time.sleep(1.0)           # профіль застосовується не миттєво
+        elif key in ("sounds", "soundsVolume"):
+            snd = read_kv(SOUNDS, {"ENABLED": "1", "VOLUME": "0.6"})
+            if key == "sounds": snd["ENABLED"] = "1" if value else "0"
+            else: snd["VOLUME"] = f"{float(value):.2f}"
+            write_kv(SOUNDS, snd, "# Звуки системи (scripts/sound.sh) — змінюється в «Налаштування → Звук»\n")
+        else:
+            raise KeyError(key)
+        return self.get()
+
+    def call(self, key, value=None):
+        if key == "test":
+            spawn([f"{SC}/sound.sh", "notify"])
+
+
+# ───────────────────────── Bluetooth: спарювання (bluetoothctl сам реєструє агента підтвердження) ─────────────────────────
+@page("bluetooth")
+class BluetoothPair:
+    def get(self):
+        return {}
+
+    def call(self, key, value=None):
+        if key == "pair":
+            mac, name = value["mac"], value.get("name", value["mac"])
+            toast(f"Під'єднання до {name}…")
+            run(["bluetoothctl", "scan", "off"])
+            ok = "successful" in run(["bluetoothctl", "--timeout", "20", "pair", mac]).lower() or \
+                "Paired: yes" in run(["bluetoothctl", "info", mac])
+            if ok:
+                run(["bluetoothctl", "trust", mac])
+                run(["bluetoothctl", "--timeout", "15", "connect", mac])
+            toast(f"{name} під'єднано" if ok else f"Не вдалося спарити {name}")
+            return {"ok": ok}
+
+
+# ───────────────────────── Телефон (KDE Connect) ─────────────────────────
+@page("phone")
+class Phone:
+    def prop(self, did, path, iface, name):
+        return run(["busctl", "--user", "get-property", "org.kde.kdeconnect", f"/modules/kdeconnect/devices/{did}{path}",
+                    f"org.kde.kdeconnect.device{iface}", name]).partition(" ")[2]
+
+    def get(self):
+        if not shutil.which("kdeconnect-cli"):
+            return {"installed": False, "devices": []}
+        devs = []
+        reach = set(run(["kdeconnect-cli", "-a", "--id-only"]).splitlines())
+        for line in run(["kdeconnect-cli", "-l", "--id-name-only"]).splitlines():
+            did, _, name = line.partition(" ")
+            if self.prop(did, "", "", "isPaired") != "true":
+                continue
+            on = did in reach
+            bat = self.prop(did, "/battery", ".battery", "charge") if on else ""
+            devs.append({"id": did, "name": name, "reachable": on, "battery": int(bat) if bat.lstrip("-").isdigit() else -1,
+                         "charging": on and self.prop(did, "/battery", ".battery", "isCharging") == "true"})
+        return {"installed": True, "devices": devs}
+
+    def call(self, key, value=None):
+        did = value
+        if key == "refresh":
+            run(["kdeconnect-cli", "--refresh"])
+            import time; time.sleep(1.5)
+            return self.get()
+        if key == "ring":
+            run(["kdeconnect-cli", "-d", did, "--ring"]); toast("Телефон дзвонить")
+        elif key == "clip":
+            t = run(["wl-paste", "--no-newline"])
+            if t: run(["kdeconnect-cli", "-d", did, "--share-text", t]); toast("Буфер обміну надіслано")
+            else: toast("Буфер обміну порожній")
+        elif key == "files":
+            out = run(["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Надіслати на телефон"])
+            files = [f for f in out.splitlines() if f]
+            for f in files:
+                run(["kdeconnect-cli", "-d", did, "--share", f])
+            if files: toast(f"Надіслано файлів: {len(files)}")
+        elif key == "sms":
+            spawn(["kdeconnect-sms"])
+        elif key == "app":
+            spawn(["kdeconnect-app"])
+
+
 # ───────────────────────── цикл ─────────────────────────
 def handle(req):
     rid = req.get("id")

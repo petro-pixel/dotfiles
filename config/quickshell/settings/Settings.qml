@@ -14,8 +14,8 @@ Scope {
 
     // [id, назва, іконка, файл сторінки або "" — ще у старій програмі]
     readonly property var sections: [
-        ["Підключення", [["network", "Wi‑Fi", "wifi", ""], ["bluetooth", "Bluetooth", "bluetooth", ""], ["phone", "Телефон", "smartphone", ""]]],
-        ["Пристрої", [["sound", "Звук", "volume_up", ""], ["display", "Екран", "desktop_windows", ""], ["keyboard", "Клавіатура", "keyboard", "KeyboardPage"],
+        ["Підключення", [["network", "Wi‑Fi", "wifi", "NetworkPage"], ["bluetooth", "Bluetooth", "bluetooth", "BluetoothPage"], ["phone", "Телефон", "smartphone", "PhonePage"]]],
+        ["Пристрої", [["sound", "Звук", "volume_up", "SoundPage"], ["display", "Екран", "desktop_windows", ""], ["keyboard", "Клавіатура", "keyboard", "KeyboardPage"],
                       ["mouse", "Миша й тачпад", "mouse", "MousePage"], ["power", "Живлення", "battery_full", "PowerPage"]]],
         ["Робочий стіл", [["appearance", "Вигляд", "palette", ""], ["panel", "Панель", "dock_to_bottom", "PanelPage"],
                           ["notifications", "Сповіщення", "notifications", "NotificationsPage"], ["startup", "Автозапуск", "rocket_launch", "StartupPage"],
