@@ -2300,6 +2300,55 @@ levelbar block { border-radius: 999px; }
 image.hero { color: @primary; }
 row.search-hit { background: alpha(@primary, .22); transition: background 300ms ease-out; }
 .accent { color: @primary; }
+
+/* ── M3 Expressive (той самий стиль, що й оболонка Quickshell) ──
+   «Пружину» імітує крива з перельотом: cubic-bezier(.34, 1.56, .64, 1). */
+* { font-family: "Roboto Flex", "Roboto", sans-serif; }
+headerbar { box-shadow: none; }
+headerbar .title { font-weight: 800; font-size: 15px; }
+preferencesgroup > box > box > label.title, preferencesgroup .heading { font-weight: 800; font-size: 15px; color: @primary; }
+.title-1 { font-weight: 900; } .title-2, .title-3, .title-4 { font-weight: 800; }
+
+/* картки й рядки */
+.boxed-list, list.boxed-list, preferencesgroup .card { border-radius: 24px; }
+.boxed-list > row:first-child, list.boxed-list > row:first-child { border-top-left-radius: 24px; border-top-right-radius: 24px; }
+.boxed-list > row:last-child, list.boxed-list > row:last-child { border-bottom-left-radius: 24px; border-bottom-right-radius: 24px; }
+list.boxed-list > row.activatable:hover { background: alpha(@on_surface, .06); }
+list.boxed-list > row.activatable:active { background: alpha(@on_surface, .10); }
+
+/* кнопки: таблетки, натискання — квадратніше */
+button { border-radius: 999px; transition: border-radius 260ms cubic-bezier(.34, 1.56, .64, 1), background 150ms ease-out; }
+button:active, button:checked:active { border-radius: 12px; }
+button.suggested-action { background: @primary; color: @on_primary; font-weight: 700; }
+button.suggested-action:hover { background: mix(@primary, @on_primary, .08); }
+button.destructive-action { background: @error_container; color: @on_error_container; }
+button.flat:hover { background: alpha(@on_surface, .08); }
+.navigation-sidebar row { transition: border-radius 260ms cubic-bezier(.34, 1.56, .64, 1), background 150ms ease-out; }
+.navigation-sidebar row:active { border-radius: 14px; }
+.navigation-sidebar row:selected label { font-weight: 700; }
+
+/* перемикач M3: товща доріжка, кружечок росте, коли увімкнено */
+switch { border-radius: 999px; min-width: 50px; min-height: 30px; padding: 0; border: 2px solid @outline; background: @surface_container_highest; }
+switch:checked { border-color: @primary; background: @primary; }
+switch slider { min-width: 16px; min-height: 16px; margin: 5px; border-radius: 999px; background: @outline; box-shadow: none;
+                transition: all 280ms cubic-bezier(.34, 1.56, .64, 1); }
+switch:checked slider { min-width: 24px; min-height: 24px; margin: 1px; background: @on_primary; }
+switch:active slider { min-width: 26px; min-height: 26px; margin: 0; }
+
+/* повзунок: товста доріжка + ручка-риска (як у Quickshell) */
+scale trough { min-height: 14px; border-radius: 999px; background: @surface_container_highest; }
+scale highlight { min-height: 14px; border-radius: 999px; background: @primary; }
+scale slider { min-width: 5px; min-height: 36px; margin: -12px 0; border-radius: 3px; background: @primary; box-shadow: none; border: none;
+               transition: min-width 200ms cubic-bezier(.34, 1.56, .64, 1); }
+scale slider:active { min-width: 3px; }
+
+/* поля, пошук, лічильники, випадні списки */
+entry, searchentry, spinbutton { border-radius: 999px; }
+entry:focus-within, searchentry:focus-within { outline: 2px solid @primary; outline-offset: -2px; }
+spinbutton button { border-radius: 999px; }
+popover > contents, popover.menu > contents { border-radius: 20px; padding: 6px; }
+popover modelbutton, popover row { border-radius: 12px; }
+dropdown > button, combobox > box > button { border-radius: 999px; }
 """
         self.css.load_from_string(css)
 
